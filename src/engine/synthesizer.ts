@@ -1,0 +1,169 @@
+/** Browser-only $0 synthesis: Instant (Web Speech) and opt-in Kokoro-82M neural. */
+import type { SpeechPlan } from "./classifier";
+
+export type SynthMode = "instant" | "kokoro";
+export type StatusFn = (message: string) => void;
+
+const KOKORO_CDN = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
+const KOKORO_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
+
+const VOICE_SCORES: Array<[RegExp, number]> = [
+  [/natural/i, 50],
+  [/online/i, 30],
+  [/\b(aria|ava|jenny|natasha|libby|sonia)\b/i, 40],
+  [/\b(samantha|karen|serena|moira)\b/i, 30],
+  [/google (uk|us) english female|google uk english female/i, 25],
+  [/female/i, 15],
+  [/\b(david|mark|zira|james|fred|alex)\b/i, -30],
+];
+
+export function scoreVoice(v: { name: string; lang: string; localService?: boolean }): number {
+  let s = /^en(-|_|$)/i.test(v.lang) ? 20 : -100;
+  for (const [re, pts] of VOICE_SCORES) if (re.test(v.name)) s += pts;
+  return s;
+}
+
+export function pickBestVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  let best: SpeechSynthesisVoice | null = null;
+  let bestScore = -Infinity;
+  for (const v of voices) {
+    const s = scoreVoice(v);
+    if (s > bestScore) {
+      best = v;
+      bestScore = s;
+    }
+  }
+  return best && bestScore > 0 ? best : voices[0] ?? null;
+}
+
+function loadVoices(): Promise<SpeechSynthesisVoice[]> {
+  const synth = window.speechSynthesis;
+  const now = synth.getVoices();
+  if (now.length) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => resolve(synth.getVoices());
+    synth.addEventListener("voiceschanged", done, { once: true });
+    setTimeout(done, 1500);
+  });
+}
+
+// Minimal shape of the kokoro-js API we use.
+interface KokoroInstance {
+  generate(text: string, opts: { voice: string; speed: number }): Promise<{ toBlob(): Blob }>;
+}
+
+export class JuliaSynthesizer {
+  private token = 0;
+  private audio: HTMLAudioElement | null = null;
+  private kokoro: KokoroInstance | null = null;
+  private loading: Promise<boolean> | null = null;
+
+  get kokoroReady(): boolean {
+    return this.kokoro !== null;
+  }
+
+  stop(): void {
+    this.token++;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (this.audio) {
+      this.audio.pause();
+      this.audio = null;
+    }
+  }
+
+  private wait(ms: number, my: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, my === this.token ? ms : 0));
+  }
+
+  async speakInstant(plan: SpeechPlan, onStatus: StatusFn = () => {}): Promise<void> {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      onStatus("Web Speech API is not available in this browser.");
+      return;
+    }
+    this.stop();
+    const my = this.token;
+    const voices = await loadVoices();
+    const voice = pickBestVoice(voices);
+    const p = plan.profile.prosody;
+    onStatus(`Instant voice: ${voice?.name ?? "browser default"}`);
+    for (let i = 0; i < plan.beats.length; i++) {
+      if (my !== this.token) return;
+      await new Promise<void>((resolve) => {
+        const u = new SpeechSynthesisUtterance(plan.beats[i]);
+        if (voice) u.voice = voice;
+        u.lang = voice?.lang ?? "en-US";
+        u.rate = p.rate;
+        u.pitch = p.pitch;
+        u.volume = p.volume;
+        u.onend = () => resolve();
+        u.onerror = () => resolve();
+        window.speechSynthesis.speak(u);
+      });
+      if (i < plan.beats.length - 1) await this.wait(p.pauseMs, my);
+    }
+    if (my === this.token) onStatus("Done.");
+  }
+
+  /** Opt-in only: call from an explicit user click. */
+  loadKokoro(onStatus: StatusFn = () => {}): Promise<boolean> {
+    if (this.kokoro) return Promise.resolve(true);
+    this.loading ??= this.doLoadKokoro(onStatus).finally(() => {
+      this.loading = null;
+    });
+    return this.loading;
+  }
+
+  private async doLoadKokoro(onStatus: StatusFn): Promise<boolean> {
+    try {
+      onStatus("Loading Kokoro-82M from CDN (one-time download, ~80 MB)…");
+      const mod = await import(/* @vite-ignore */ KOKORO_CDN);
+      const webgpu = typeof navigator !== "undefined" && "gpu" in navigator;
+      const opts = webgpu ? { dtype: "fp32", device: "webgpu" } : { dtype: "q8", device: "wasm" };
+      try {
+        this.kokoro = await mod.KokoroTTS.from_pretrained(KOKORO_MODEL, opts);
+      } catch (e) {
+        if (!webgpu) throw e;
+        onStatus("WebGPU failed, retrying with WASM (q8)…");
+        this.kokoro = await mod.KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: "q8", device: "wasm" });
+      }
+      onStatus(`Kokoro-82M ready (${webgpu ? "WebGPU" : "WASM q8"}).`);
+      return true;
+    } catch (e) {
+      this.kokoro = null;
+      onStatus(`Kokoro unavailable (${e instanceof Error ? e.message : String(e)}). Instant mode still works.`);
+      return false;
+    }
+  }
+
+  async speakKokoro(plan: SpeechPlan, onStatus: StatusFn = () => {}): Promise<void> {
+    if (!this.kokoro) {
+      onStatus("Kokoro is not loaded yet. Click \"Load Kokoro-82M Neural (Free In-Browser)\" first.");
+      return;
+    }
+    this.stop();
+    const my = this.token;
+    const { voice, speed } = plan.kokoroConfig;
+    try {
+      for (let i = 0; i < plan.beats.length; i++) {
+        if (my !== this.token) return;
+        onStatus(`Synthesizing beat ${i + 1}/${plan.beats.length}…`);
+        const audio = await this.kokoro.generate(plan.beats[i], { voice, speed });
+        if (my !== this.token) return;
+        const url = URL.createObjectURL(audio.toBlob());
+        await new Promise<void>((resolve) => {
+          const a = new Audio(url);
+          this.audio = a;
+          a.volume = plan.profile.prosody.volume;
+          a.onended = () => resolve();
+          a.onerror = () => resolve();
+          a.play().catch(() => resolve());
+        });
+        URL.revokeObjectURL(url);
+        if (i < plan.beats.length - 1) await this.wait(plan.profile.prosody.pauseMs, my);
+      }
+      if (my === this.token) onStatus("Done.");
+    } catch (e) {
+      onStatus(`Kokoro synthesis failed (${e instanceof Error ? e.message : String(e)}).`);
+    }
+  }
+}
