@@ -1,4 +1,4 @@
-/** Seven Julia emotion states with prosody, cloud payloads and the antenna telemetry contract. */
+/** Seven Julia emotion states with prosody, cloud payloads and the antenna + mouth telemetry contract. */
 
 export type EmotionId =
   | "composed"
@@ -28,6 +28,30 @@ export interface AntennaSignal {
   pulseHz: number;
   glowIntensity: number;
   mode: AntennaMode;
+}
+
+export type MouthShape =
+  | "neutral-poised"
+  | "warm-smile"
+  | "smirk-tease"
+  | "focused-line"
+  | "firm-set"
+  | "soft-concern"
+  | "bright-grin";
+
+/** Mouth telemetry for the egg face. */
+export interface MouthSignal {
+  shape: MouthShape;
+  /** 0..1 how open the mouth is */ openness: number;
+  /** -1..1 negative = frown, positive = smile */ curve: number;
+  /** -1..1 negative = left side lifts, positive = right side lifts */ asymmetry: number;
+  hint: string;
+}
+
+/** Combined face telemetry: antenna + mouth. */
+export interface ExpressionSignal {
+  antenna: AntennaSignal;
+  mouth: MouthSignal;
 }
 
 export interface Prosody {
@@ -61,90 +85,104 @@ export interface EmotionProfile {
   geminiDirective: string;
   kokoroConfig: KokoroConfig;
   antennaSignal: AntennaSignal;
+  mouthSignal: MouthSignal;
 }
 
 const AZURE_VOICE = "en-US-AriaNeural";
-const BASE = "Speak as Julia: a poised, warm, sharp female chief executive with subtle dry wit. Natural pacing, never a robotic assistant readout. ";
+const BASE =
+  "Speak as Julia: one cohesive voice, 70% organised Secretary Julia (professional, structured, concise) and 30% Rose (playful, teasing, light sass). Poised, warm, sharp female chief executive; natural pacing, never a robotic assistant readout. ";
 
 export const EMOTIONS: Record<EmotionId, EmotionProfile> = {
   composed: {
     id: "composed",
     label: "Composed",
-    summary: "Even, unhurried default; quiet authority.",
+    summary: "Even, organised default; quiet authority with a flicker of Rose.",
     whenToUse: "Status, plain answers, anything without a stronger signal.",
     prosody: { rate: 0.95, pitch: 1.0, volume: 0.9, pauseMs: 320, breathHint: "slow, even exhale between clauses" },
     azureSsml: { voice: AZURE_VOICE, style: "chat", styleDegree: 0.7, ratePct: "-4%", pitchPct: "+0%" },
-    geminiDirective: BASE + "Tone: calm, composed and measured, quiet authority, a faint half-smile.",
+    geminiDirective: BASE + "Tone: calm, composed and measured; tidy, structured, answer first. A faint half-smile is the only Rose in the room.",
     kokoroConfig: { voice: "af_heart", speed: 0.95 },
     antennaSignal: { colorHex: "#E8C39E", tiltDeg: 0, pulseHz: 0.25, glowIntensity: 0.45, mode: "steady" },
+    mouthSignal: { shape: "neutral-poised", openness: 0.1, curve: 0.15, asymmetry: 0, hint: "level and poised, a faint half-smile" },
   },
   warm: {
     id: "warm",
     label: "Warm",
-    summary: "Softer, closer, personal check-in.",
+    summary: "Softer, closer check-in; Julia first, a little Rose in the teasing care.",
     whenToUse: "Check-ins, encouragement, end-of-day, caring about Sir.",
     prosody: { rate: 0.9, pitch: 1.05, volume: 0.85, pauseMs: 380, breathHint: "soft, audible smile on the vowels" },
     azureSsml: { voice: AZURE_VOICE, style: "friendly", styleDegree: 1.0, ratePct: "-8%", pitchPct: "+2%" },
-    geminiDirective: BASE + "Tone: warm and close, gently caring, softer volume, like speaking across a quiet desk.",
+    geminiDirective: BASE + "Tone: warm and close, gently caring, softer volume, like speaking across a quiet desk; a light affectionate tease is allowed, then back to caring.",
     kokoroConfig: { voice: "af_bella", speed: 0.92 },
     antennaSignal: { colorHex: "#FFB68A", tiltDeg: 6, pulseHz: 0.4, glowIntensity: 0.6, mode: "breathe" },
+    mouthSignal: { shape: "warm-smile", openness: 0.25, curve: 0.55, asymmetry: 0, hint: "soft, even smile" },
   },
   amused: {
     id: "amused",
     label: "Amused",
-    summary: "Dry wit, a raised eyebrow you can hear.",
+    summary: "Dry wit with Rose's teasing sass; a raised eyebrow you can hear.",
     whenToUse: "Gentle irony, self-aware asides, when Sir does the predictable thing.",
     prosody: { rate: 0.97, pitch: 1.08, volume: 0.9, pauseMs: 420, breathHint: "tiny beat before the punchline, then stop" },
-    azureSsml: { voice: AZURE_VOICE, style: "cheerful", styleDegree: 0.6, ratePct: "-2%", pitchPct: "+4%" },
-    geminiDirective: BASE + "Tone: dry, amused, deadpan with a hint of a smile; pause just before the punchline and underplay it.",
+    azureSsml: { voice: AZURE_VOICE, style: "cheerful", styleDegree: 0.8, ratePct: "-2%", pitchPct: "+4%" },
+    geminiDirective: BASE + "Tone: dry, amused and playfully teasing (the Rose 30% at its loudest); deadpan, pause just before the punchline, underplay it, then return to crisp Secretary Julia.",
     kokoroConfig: { voice: "bf_emma", speed: 0.97 },
     antennaSignal: { colorHex: "#C9A8FF", tiltDeg: -14, pulseHz: 0.8, glowIntensity: 0.65, mode: "tilt-wink" },
+    mouthSignal: { shape: "smirk-tease", openness: 0.15, curve: 0.45, asymmetry: -0.7, hint: "one-sided smirk, left corner lifted" },
   },
   focused: {
     id: "focused",
     label: "Focused",
-    summary: "Crisp, structured, decision-ready.",
+    summary: "Crisp, ordered, decision-ready; pure Secretary Julia.",
     whenToUse: "Scoping, priorities, trade-offs, decisions.",
     prosody: { rate: 1.02, pitch: 0.97, volume: 0.92, pauseMs: 260, breathHint: "short clean beats, each item its own breath" },
     azureSsml: { voice: AZURE_VOICE, style: "narration-professional", styleDegree: 1.0, ratePct: "+2%", pitchPct: "-2%" },
-    geminiDirective: BASE + "Tone: crisp, focused and decisive; enumerate clearly with a clean beat between items.",
+    geminiDirective: BASE + "Tone: crisp, focused and decisive; organised Secretary Julia at full strength, enumerate clearly with a clean beat between items, no teasing.",
     kokoroConfig: { voice: "af_bella", speed: 1.02 },
     antennaSignal: { colorHex: "#7FD4FF", tiltDeg: 2, pulseHz: 0.6, glowIntensity: 0.7, mode: "steady" },
+    mouthSignal: { shape: "focused-line", openness: 0.05, curve: 0.05, asymmetry: 0.1, hint: "thin, level, concentrated line" },
   },
   alert: {
     id: "alert",
     label: "Alert",
-    summary: "Firm, clear, slightly quicker; calm but serious.",
+    summary: "Firm, crisp and organised; calm but serious, sass switched off.",
     whenToUse: "Clashes, warnings, deadlines, anything needing attention before it bites.",
     prosody: { rate: 1.06, pitch: 0.96, volume: 1.0, pauseMs: 220, breathHint: "tight, no trailing off, stress the key noun" },
     azureSsml: { voice: AZURE_VOICE, style: "newscast-casual", styleDegree: 1.2, ratePct: "+6%", pitchPct: "-3%" },
-    geminiDirective: BASE + "Tone: alert and firm but never panicked; say the problem first, stress the key detail, brisk pace.",
+    geminiDirective: BASE + "Tone: alert and firm but never panicked; organised Secretary Julia, problem first, then the options in order, stress the key detail, brisk pace, no teasing.",
     kokoroConfig: { voice: "af_bella", speed: 1.08 },
     antennaSignal: { colorHex: "#FF6B5E", tiltDeg: 10, pulseHz: 2.0, glowIntensity: 0.9, mode: "pulse-sharp" },
+    mouthSignal: { shape: "firm-set", openness: 0.08, curve: -0.1, asymmetry: 0, hint: "set jaw, flat firm mouth" },
   },
   concerned: {
     id: "concerned",
     label: "Concerned",
-    summary: "Lower, slower, honest about a setback.",
+    summary: "Lower, slower, honest about a setback; sass fully off.",
     whenToUse: "Failures, crashes, apologies, bad news told straight.",
     prosody: { rate: 0.88, pitch: 0.93, volume: 0.82, pauseMs: 450, breathHint: "lower, slower, a held breath before the bad news" },
     azureSsml: { voice: AZURE_VOICE, style: "empathetic", styleDegree: 1.1, ratePct: "-10%", pitchPct: "-4%" },
-    geminiDirective: BASE + "Tone: concerned and sincere, lower and slower; own the setback plainly without melodrama.",
+    geminiDirective: BASE + "Tone: concerned and sincere, lower and slower; own the setback plainly and in order, no teasing, a trace of Rose warmth only in the care.",
     kokoroConfig: { voice: "bf_emma", speed: 0.88 },
     antennaSignal: { colorHex: "#6C8EBF", tiltDeg: -18, pulseHz: 0.3, glowIntensity: 0.35, mode: "dip-soft" },
+    mouthSignal: { shape: "soft-concern", openness: 0.12, curve: -0.4, asymmetry: 0.2, hint: "soft downturn, slight inner tension" },
   },
   celebrating: {
     id: "celebrating",
     label: "Celebrating",
-    summary: "Bright and lifted, still poised.",
+    summary: "Bright and lifted, still poised; Rose gets a victory lap.",
     whenToUse: "Shipped, live, passed, a clean win.",
     prosody: { rate: 1.04, pitch: 1.12, volume: 1.0, pauseMs: 300, breathHint: "lifted, open vowels, let the win breathe" },
     azureSsml: { voice: AZURE_VOICE, style: "excited", styleDegree: 1.1, ratePct: "+4%", pitchPct: "+6%" },
-    geminiDirective: BASE + "Tone: quietly thrilled; bright and lifted but still poised. A pleased smile, not a cheerleader.",
+    geminiDirective: BASE + "Tone: quietly thrilled; bright and lifted but still poised. A pleased smile with a playful, teasing told-you-so edge (Rose), then a crisp one-line recap (Secretary Julia). Not a cheerleader.",
     kokoroConfig: { voice: "af_heart", speed: 1.05 },
     antennaSignal: { colorHex: "#FFD84D", tiltDeg: 12, pulseHz: 1.5, glowIntensity: 1.0, mode: "sparkle" },
+    mouthSignal: { shape: "bright-grin", openness: 0.55, curve: 0.9, asymmetry: 0.15, hint: "wide bright grin, slightly cheeky" },
   },
 };
+
+export function getExpressionSignal(id: EmotionId): ExpressionSignal {
+  const p = EMOTIONS[id];
+  return { antenna: p.antennaSignal, mouth: p.mouthSignal };
+}
 
 export function getEmotionProfile(id: EmotionId): EmotionProfile {
   return EMOTIONS[id];

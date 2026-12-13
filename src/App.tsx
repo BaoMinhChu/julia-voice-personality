@@ -2,11 +2,14 @@ import { useMemo, useRef, useState } from "react";
 import {
   EMOTION_IDS,
   EMOTIONS,
+  JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   JuliaSynthesizer,
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
+  type AntennaSignal,
   type EmotionId,
+  type MouthSignal,
 } from "./engine";
 
 function Copy({ text }: { text: string }) {
@@ -25,9 +28,23 @@ function Copy({ text }: { text: string }) {
   );
 }
 
-function Egg({ color, tilt, pulseHz, glow }: { color: string; tilt: number; pulseHz: number; glow: number }) {
+/** Minimal SVG mouth driven by MouthSignal: curve (smile/frown), openness (lower lip), asymmetry (one corner lifts). */
+function mouthPaths(m: MouthSignal) {
+  const cx = 60, y0 = 108, half = 14 + Math.max(0, m.curve) * 4;
+  const leftY = y0 + Math.min(m.asymmetry, 0) * 5;
+  const rightY = y0 - Math.max(m.asymmetry, 0) * 5;
+  const ctrlY = y0 + m.curve * 10;
+  const lipY = ctrlY + m.openness * 18;
+  const upper = `M${cx - half} ${leftY} Q${cx} ${ctrlY} ${cx + half} ${rightY}`;
+  const lower = `${upper} Q${cx} ${lipY} ${cx - half} ${leftY} Z`;
+  return { upper, lower };
+}
+
+function Egg({ antenna, mouth }: { antenna: AntennaSignal; mouth: MouthSignal }) {
+  const { colorHex: color, tiltDeg: tilt, pulseHz, glowIntensity: glow } = antenna;
+  const m = mouthPaths(mouth);
   return (
-    <svg viewBox="0 0 120 150" className="egg" role="img" aria-label="Julia egg with antenna">
+    <svg viewBox="0 0 120 150" className="egg" role="img" aria-label={`Julia egg, antenna ${antenna.mode}, mouth ${mouth.shape}`}>
       <g
         className="antenna"
         style={{ transform: `rotate(${tilt}deg)`, transformOrigin: "60px 40px", ["--pulse" as string]: `${1 / pulseHz}s` }}
@@ -37,11 +54,15 @@ function Egg({ color, tilt, pulseHz, glow }: { color: string; tilt: number; puls
       </g>
       <path d="M60 36 C92 36 106 82 106 102 C106 128 86 146 60 146 C34 146 14 128 14 102 C14 82 28 36 60 36 Z" fill="#26221f" stroke="#3a3430" strokeWidth="2" />
       <ellipse cx="46" cy="76" rx="8" ry="14" fill="#fff" opacity="0.06" />
+      <circle cx="46" cy="86" r="3" fill="#ece4db" />
+      <circle cx="74" cy="86" r="3" fill="#ece4db" />
+      <path className="mouth-open" d={m.lower} fill="#0c0a09" />
+      <path className="mouth" d={m.upper} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   );
 }
 
-type Tab = "azure" | "gemini" | "antenna";
+type Tab = "azure" | "gemini" | "telemetry";
 
 export default function App() {
   const synth = useRef(new JuliaSynthesizer()).current;
@@ -53,15 +74,21 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   const plan = useMemo(() => buildSpeechPlan(text, override === "auto" ? undefined : override), [text, override]);
-  const a = plan.antennaSignal;
-  const antennaJson = JSON.stringify(a, null, 2);
-  const payload = tab === "azure" ? plan.azureSsml : tab === "gemini" ? plan.geminiDirective : antennaJson;
+  const telemetryJson = JSON.stringify(
+    { blend: plan.blend, antenna: plan.expressionSignal.antenna, mouth: plan.expressionSignal.mouth },
+    null,
+    2,
+  );
+  const payload = tab === "azure" ? plan.azureSsml : tab === "gemini" ? plan.geminiDirective : telemetryJson;
 
   return (
     <main className="wrap">
       <header>
         <h1>Julia <span>Voice &amp; Personality</span></h1>
         <p>Poised, warm, sharp. Zero spend, cloud-first, never a generic assistant.</p>
+        <p className="persona-badge" title={JULIA_PERSONA.blend.summary}>
+          {JULIA_PERSONA.blend.secretaryJuliaPct}% Secretary Julia · {JULIA_PERSONA.blend.rosePct}% Rose · Single Cohesive Voice (Modes Later)
+        </p>
       </header>
 
       <section className="card tester">
@@ -114,17 +141,18 @@ export default function App() {
           </div>
         </div>
         <aside className="egg-card">
-          <Egg color={a.colorHex} tilt={a.tiltDeg} pulseHz={a.pulseHz} glow={a.glowIntensity} />
+          <Egg antenna={plan.expressionSignal.antenna} mouth={plan.expressionSignal.mouth} />
           <b>{plan.profile.label}</b>
           <small>{plan.profile.summary}</small>
-          <pre className="badge">{antennaJson}</pre>
+          <small className="hint">Antenna: {plan.antennaSignal.mode} · Mouth: {plan.mouthSignal.shape}</small>
+          <pre className="badge">{telemetryJson}</pre>
         </aside>
       </section>
 
       <section className="card">
         <h2>Multi-Backend Cloud Payload Inspector</h2>
         <div className="tabs" role="tablist">
-          {([["azure", "Azure SSML"], ["gemini", "Gemini Directive"], ["antenna", "Antenna JSON"]] as const).map(([k, l]) => (
+          {([["azure", "Azure SSML"], ["gemini", "Gemini Directive"], ["telemetry", "Telemetry JSON"]] as const).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? "on" : ""}`} onClick={() => setTab(k)}>{l}</button>
           ))}
           <Copy text={payload} />

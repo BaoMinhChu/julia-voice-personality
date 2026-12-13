@@ -2,14 +2,14 @@
 
 Personal project. Gives Julia (poised, warm, sharp CEO of Sir's personal projects) a voice that sounds like her, not a generic Siri/Alexa. Zero spend, cloud-first, runs on GitHub Pages.
 
-Live preview: https://baominhchu.github.io/julia-voice-personality/ (placeholder until first deploy)
+Live preview: https://baominhchu.github.io/julia-voice-personality/
 
 ## Architecture
 
 ```
 src/engine/
   persona.ts      JULIA_PERSONA, auditVoiceText(), VOICE_ENGINE_BENCHMARK
-  emotions.ts     7 EmotionProfiles (prosody, Azure SSML, Gemini directive, Kokoro, antenna), buildAzureSsml()
+  emotions.ts     7 EmotionProfiles (prosody, Azure SSML, Gemini directive, Kokoro, antenna + mouth), buildAzureSsml()
   classifier.ts   classifyEmotion(), splitCadenceBeats(), buildSpeechPlan(), JULIA_SAMPLE_LINES
   synthesizer.ts  JuliaSynthesizer: Instant (Web Speech) + opt-in Kokoro-82M (CDN, WebGPU/WASM)
   index.ts        barrel export
@@ -19,8 +19,25 @@ src/App.tsx       tester, payload inspector, comparison table
 Pipeline: `text -> classifyEmotion -> buildSpeechPlan -> { beats, Azure SSML, Gemini directive, Kokoro config, antennaSignal }`.
 The text is never mutated: numbers, URLs and facts are spoken verbatim.
 
+## Personality: 70% Secretary Julia + 30% Rose
+
+One cohesive voice, not a mode switcher (modes are deferred to a later build).
+
+- **70% Secretary Julia**: professional, organised, structured, concise. Answer first, items in order.
+- **30% Rose**: playful, teasing, light sass, expressive antenna and mouth. Strongest in `amused` and `celebrating`; switched off in `alert` and `concerned`.
+- `JULIA_PERSONA.blend = { secretaryJuliaPct: 70, rosePct: 30, architecture: "single-cohesive", modesDeferred: true, summary }`; axes add `organisation` and `playfulSass`.
+
+## Expression contract: antenna + mouth
+
+`buildSpeechPlan()` returns `antennaSignal` (unchanged), `mouthSignal`, `expressionSignal: { antenna, mouth }` and `blend`.
+
+- `antenna`: `colorHex, tiltDeg, pulseHz, glowIntensity, mode`
+- `mouth`: `shape` (`neutral-poised | warm-smile | smirk-tease | focused-line | firm-set | soft-concern | bright-grin`), `openness` 0..1, `curve` -1..1 (frown to smile), `asymmetry` -1..1 (negative lifts the left corner), `hint`
+
+The static egg preview renders both straight from the plan; the Telemetry JSON tab shows `{ blend, antenna, mouth }`.
+
 Emotions: composed, warm, amused, focused, alert, concerned, celebrating.
-`antennaSignal` (`colorHex, tiltDeg, pulseHz, glowIntensity, mode`) is the telemetry contract for the future Rose-style egg antenna animation.
+The antenna and mouth signals are the telemetry contract for the future Rose-style egg animation.
 
 ## $0 TTS comparison
 

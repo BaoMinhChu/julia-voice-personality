@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMOTIONS,
   EMOTION_IDS,
+  JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   VOICE_ENGINE_BENCHMARK,
   auditVoiceText,
@@ -118,6 +119,52 @@ describe("buildSpeechPlan", () => {
     expect(o.geminiDirective).toBe(EMOTIONS.warm.geminiDirective);
     expect(o.kokoroConfig).toEqual(EMOTIONS.warm.kokoroConfig);
     expect(o.audit.verdict).toBe("julia");
+  });
+});
+
+describe("70/30 cohesive personality blend", () => {
+  it("blend invariant: 70 + 30 === 100, single cohesive, modes deferred", () => {
+    const b = JULIA_PERSONA.blend;
+    expect(b.secretaryJuliaPct).toBe(70);
+    expect(b.rosePct).toBe(30);
+    expect(b.secretaryJuliaPct + b.rosePct).toBe(100);
+    expect(b.architecture).toBe("single-cohesive");
+    expect(b.modesDeferred).toBe(true);
+    expect(b.summary.length).toBeGreaterThan(20);
+  });
+  it("axes include organisation and playfulSass in 0..1, organisation > playfulSass", () => {
+    const x = JULIA_PERSONA.axes;
+    for (const v of Object.values(x)) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+    expect(x.organisation).toBeGreaterThan(x.playfulSass);
+  });
+  for (const id of EMOTION_IDS) {
+    it(`${id}: valid mouthSignal bounds`, () => {
+      const m = EMOTIONS[id].mouthSignal;
+      expect(["neutral-poised", "warm-smile", "smirk-tease", "focused-line", "firm-set", "soft-concern", "bright-grin"]).toContain(m.shape);
+      expect(m.openness).toBeGreaterThanOrEqual(0);
+      expect(m.openness).toBeLessThanOrEqual(1);
+      expect(m.curve).toBeGreaterThanOrEqual(-1);
+      expect(m.curve).toBeLessThanOrEqual(1);
+      expect(m.asymmetry).toBeGreaterThanOrEqual(-1);
+      expect(m.asymmetry).toBeLessThanOrEqual(1);
+      expect(m.hint.length).toBeGreaterThan(3);
+    });
+  }
+  it("all 7 emotions use distinct mouth shapes", () => {
+    expect(new Set(EMOTION_IDS.map((id) => EMOTIONS[id].mouthSignal.shape)).size).toBe(7);
+  });
+  it("buildSpeechPlan exposes expressionSignal { antenna, mouth }, blend, and keeps antennaSignal", () => {
+    for (const id of EMOTION_IDS) {
+      const p = buildSpeechPlan("Plain line.", id);
+      expect(p.expressionSignal).toEqual({ antenna: EMOTIONS[id].antennaSignal, mouth: EMOTIONS[id].mouthSignal });
+      expect(p.antennaSignal).toEqual(p.expressionSignal.antenna);
+      expect(p.mouthSignal).toEqual(p.expressionSignal.mouth);
+      expect(p.blend).toEqual(JULIA_PERSONA.blend);
+      expect(p.text).toBe("Plain line.");
+    }
   });
 });
 

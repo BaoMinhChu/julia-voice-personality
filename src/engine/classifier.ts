@@ -1,8 +1,10 @@
-import { auditVoiceText, type VoiceAuditResult } from "./persona";
+import { JULIA_PERSONA, auditVoiceText, type PersonalityBlend, type VoiceAuditResult } from "./persona";
 import {
   EMOTIONS,
   buildAzureSsml,
   type AntennaSignal,
+  type ExpressionSignal,
+  type MouthSignal,
   type EmotionId,
   type EmotionProfile,
   type KokoroConfig,
@@ -87,7 +89,11 @@ export interface SpeechPlan {
   azureSsml: string;
   geminiDirective: string;
   kokoroConfig: KokoroConfig;
+  /** Kept for compatibility; same object as expressionSignal.antenna. */
   antennaSignal: AntennaSignal;
+  mouthSignal: MouthSignal;
+  expressionSignal: ExpressionSignal;
+  blend: PersonalityBlend;
 }
 
 export function buildSpeechPlan(text: string, overrideEmotion?: EmotionId): SpeechPlan {
@@ -106,6 +112,9 @@ export function buildSpeechPlan(text: string, overrideEmotion?: EmotionId): Spee
     geminiDirective: profile.geminiDirective,
     kokoroConfig: profile.kokoroConfig,
     antennaSignal: profile.antennaSignal,
+    mouthSignal: profile.mouthSignal,
+    expressionSignal: { antenna: profile.antennaSignal, mouth: profile.mouthSignal },
+    blend: JULIA_PERSONA.blend,
   };
 }
 
@@ -115,11 +124,11 @@ export interface SampleLine {
 }
 
 export const JULIA_SAMPLE_LINES: SampleLine[] = [
-  { emotion: "composed", text: "Morning, Sir. Three things on the board, none on fire. The Dots Engine preview is still where you left it." },
-  { emotion: "warm", text: "Sir, you've been at this since breakfast. Eat something, and I'll keep the Dots Engine preview warm for you." },
-  { emotion: "amused", text: "The zero-spend guardrail held again. Naturally, you tried to expense a coffee to the egg dashboard anyway." },
-  { emotion: "focused", text: "Two priorities, Sir. First, the Rose-style egg dashboard layout; second, the voice module. Decide which one gets tonight." },
-  { emotion: "alert", text: "Heads up: Visa Hour clashes with the Friday 6pm call. Fri to Sun at 6pm is blocked, so one of them has to move." },
-  { emotion: "concerned", text: "Sorry, Sir. The Dots Engine preview build failed twice, and I'd rather tell you now than dress it up." },
-  { emotion: "celebrating", text: "The Rose-style egg dashboard is live. Zero spend, all green, and the antenna is glowing exactly the way you asked." },
+  { emotion: "composed", text: "Morning, Sir. Three items, in order, none on fire. The Dots Engine preview is where you left it. Try not to look so surprised." },
+  { emotion: "warm", text: "Sir, you've been at this since breakfast. Eat something, and I'll keep the Dots Engine preview warm. Doctor's orders; mine, specifically." },
+  { emotion: "amused", text: "The zero-spend guardrail held again. Naturally, you tried to expense a coffee to the egg dashboard anyway. Bold of you; denied." },
+  { emotion: "focused", text: "Two priorities, Sir. First, the Rose-style egg dashboard layout; second, the voice module. Decide which one gets tonight, and no, you can't have both." },
+  { emotion: "alert", text: "Heads up: Visa Hour clashes with the Friday 6pm call. Fri to Sun at 6pm is blocked, so one of them has to move. Your pick, but pick soon." },
+  { emotion: "concerned", text: "Sorry, Sir. The Dots Engine preview build failed twice. I'd rather tell you now than dress it up; no spin, retry is next on my list." },
+  { emotion: "celebrating", text: "The Rose-style egg dashboard is live. Zero spend, all green, and the antenna is glowing exactly the way you asked. Yes, I'm pleased; no, I won't make it a habit." },
 ];

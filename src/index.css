@@ -5,8 +5,11 @@ body { margin:0; background: radial-gradient(1200px 600px at 70% -10%, #241d18, 
 h1 { font-weight:600; letter-spacing:.01em; margin:0; font-size:1.8rem; } h1 span { color: var(--accent); font-weight:400; }
 header p { color: var(--mute); margin:.3rem 0 0; }
 h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.14em; color: var(--accent); margin:0 0 14px; font-weight:600; }
+.persona-badge { display:inline-block; margin:10px 0 0; padding:4px 14px; border:1px solid var(--accent); border-radius:999px; color:var(--accent); font-size:.8rem; letter-spacing:.04em; background:#1d1916; }
+.egg-card .hint { font-size:.75rem; }
+.mouth,.mouth-open { transition: d .4s cubic-bezier(.2,.8,.2,1), stroke .4s; }
 .card { background: var(--panel); border:1px solid var(--line); border-radius:16px; padding:22px; }
-.tester { display:grid; grid-template-columns: 1fr 250px; gap:24px; }
+.tester { display:grid; grid-template-columns: 1fr 280px; gap:24px; }
 @media (max-width:760px){ .tester{ grid-template-columns:1fr; } }
 .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
 .chip,.tab,.btn,select,textarea { font:inherit; color:inherit; }
@@ -34,9 +37,9 @@ select { background:#120f0d; border:1px solid var(--line); border-radius:8px; pa
 .antenna { transition: transform .5s cubic-bezier(.2,.8,.2,1); }
 .tip { animation: pulse var(--pulse, 2s) ease-in-out infinite; transform-origin: 60px 11px; }
 @keyframes pulse { 50% { opacity:.45; } }
-@media (prefers-reduced-motion: reduce){ .tip{ animation:none } .antenna{ transition:none } }
+@media (prefers-reduced-motion: reduce){ .tip{ animation:none } .antenna,.mouth,.mouth-open{ transition:none } }
 .badge,.payload { background:#100d0b; border:1px solid var(--line); border-radius:10px; padding:10px; font:12px/1.5 ui-monospace, Consolas, monospace; color:#cdbfae; text-align:left; margin:0; }
-.badge { width:100%; } .payload { white-space:pre-wrap; word-break:break-word; max-height:320px; overflow:auto; }
+.badge { width:100%; max-height:260px; overflow:auto; } .payload { white-space:pre-wrap; word-break:break-word; max-height:320px; overflow:auto; }
 .tabs { display:flex; gap:6px; align-items:center; margin-bottom:10px; }
 .tab { background:transparent; border:0; border-bottom:2px solid transparent; padding:6px 10px; cursor:pointer; color:var(--mute); }
 .tab.on { color:var(--accent); border-color:var(--accent); }
