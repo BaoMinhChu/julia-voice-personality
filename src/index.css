@@ -53,3 +53,6 @@ td:first-child { font-weight:600; min-width:180px; }
 .pill { padding:3px 12px; border-radius:999px; border:1px solid var(--line); font-size:.8rem; color:var(--mute); }
 .pill.ready { border-color:#8fd694; color:#8fd694; } .pill.no-key { border-color:var(--accent); color:var(--accent); } .pill.offline { border-color:#ff6b5e; color:#ff6b5e; }
 .security { color:var(--mute); font-size:.8rem; margin:12px 0 0; }
+.failsafe { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; padding:8px 14px; border-radius:10px; border:1px solid #8fd694; color:#8fd694; font-size:.85rem; background:#16201a; }
+.failsafe.tripped { border-color:#f0b24a; color:#f0b24a; background:#2a2010; }
+.failsafe .btn.small { margin-left:auto; }

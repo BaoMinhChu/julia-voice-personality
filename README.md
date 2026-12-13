@@ -81,7 +81,7 @@ PowerShell (key stays in this shell's environment only, not in any file):
 $env:GEMINI_API_KEY = "<your AI Studio key>"
 $env:VOICE_PROXY_TOKEN = "<optional shared secret>"   # recommended whenever the proxy is reachable from the internet
 npm run proxy
-# voice-proxy listening host=127.0.0.1 port=8787 model=gemini-2.5-flash-preview-tts keyConfigured=true authRequired=true
+# voice-proxy listening host=127.0.0.1 port=8787 model=gemini-3.8-flash-tts keyConfigured=true authRequired=true
 ```
 
 Then open the app (`npm run dev` or the Pages site), keep Proxy URL `http://127.0.0.1:8787`, click **Check Proxy** (pill shows Ready / Reachable (key missing) / Offline), then **Speak (Gemini Proxy)**.
@@ -94,9 +94,10 @@ Deploy `server/voice-proxy.mjs` (Node 22, no install step) and set these as the 
 |---|---|---|
 | `GEMINI_API_KEY` | AI Studio key (server secret) | none (`/api/speak` returns 503) |
 | `VOICE_PROXY_TOKEN` | If set, `Authorization: Bearer <token>` is required | off |
-| `GEMINI_TTS_MODEL` | TTS model | `gemini-2.5-flash-preview-tts` |
+| `GEMINI_TTS_MODEL` | TTS model (override if needed) | `gemini-3.8-flash-tts` |
 | `ALLOWED_ORIGINS` | Extra CORS origins, comma-separated | none |
-| `VOICE_PROXY_MAX_RPM` | Requests per minute (protects free-tier quota) | `12` |
+| `VOICE_PROXY_MAX_RPM` | Requests per minute (protects free-tier quota) | `3` |
+| `VOICE_PROXY_MAX_RPD` | Requests per sliding 24 h | `40` |
 | `HOST` / `PORT` | Bind address | `127.0.0.1` / `8787` |
 
 Set `HOST=0.0.0.0` and put it behind HTTPS (GitHub Pages is https, so the browser blocks an `http://` cloud URL as mixed content; `http://127.0.0.1` is the exception). Paste the HTTPS URL into the **Proxy URL** box.
@@ -104,8 +105,27 @@ CORS allows only `https://baominhchu.github.io`, `localhost`/`127.0.0.1` on port
 
 ### API
 
-- `GET /health` -> `{ ok, keyConfigured, authRequired, model, defaultVoice: "Kore", voices }`
+- `GET /health` -> `{ ok, keyConfigured, authRequired, model, defaultVoice: "Kore", voices, limits: { maxRpm, maxRpd, usedToday } }`
 - `POST /api/speak` with `{ text (1-500 chars), geminiDirective? (<=1000), voiceName? }` -> `audio/wav` (`Cache-Control: no-store`). Body max 8 KB. Voices: Kore (firm/poised), Sulafat (warm), Aoede (breezy), Leda (bright).
-- Errors: 400 bad input, 401 bad token, 413 body too big, 429 rate limit, 502 upstream (secret redacted), 503 key not configured.
+- Every error is JSON `{ error, code, fallback: "browser_tts", retryAfterSec? }` (secret redacted):
+
+| Status | `code` | When |
+|---|---|---|
+| 429 | `proxy_rate_limited` | local RPM cap hit (`retryAfterSec: 60`) |
+| 429 | `daily_cap_reached` | local 24 h cap hit (`retryAfterSec: 3600`) |
+| 429 | `quota_exceeded` | Google 429 / `RESOURCE_EXHAUSTED` / quota (`Retry-After` if numeric, else 60) |
+| 503 | `key_not_configured` | no `GEMINI_API_KEY` |
+| 502 | `upstream_error` | any other upstream or network failure |
+| 400/401/413/404 | `bad_request` / `unauthorized` / `body_too_large` / `not_found` | client errors |
+
+### Model deprecation (Dec 18, 2026)
+
+`gemini-2.5-flash-preview-tts` shuts down on **18 Dec 2026**. The proxy default is now `gemini-3.8-flash-tts`; `GEMINI_TTS_MODEL` still overrides it.
+
+### Free-tier limits and fail-safe
+
+Google AI Studio free-tier audio is roughly 2-3 requests/minute and ~10-50 requests/day. With no billing linked there is zero hidden cost: Google returns 429 at the cap instead of charging. The proxy guards with 3 RPM / 40 RPD by default.
+
+**Fail-safe:** if the Gemini key hits a usage limit or fails for any reason (429, 502, 503, 401/403, timeout, network, bad audio), the client switches automatically to basic browser text-to-speech, so Julia never goes silent. `JuliaSynthesizer.speakWithFailSafe(plan, { proxyUrl, ... })` returns `{ engineUsed: "gemini" | "browser-fallback", fallbackTriggered, fallbackCode?, fallbackReason?, cooldownRemainingSec? }`. After an HTTP 429 it enters a cooldown (default 60 s, or the proxy's `retryAfterSec`) during which Gemini is not called at all. In the UI, **Speak (Gemini + Auto Fail-Safe)** uses it, **Test Fail-Safe (Simulate Limit)** proves the fallback in one click, and the banner shows the active engine with a **Reset Cooldown** button.
 
 The Proxy Token box in the UI is held in React memory only; it is never saved to localStorage.

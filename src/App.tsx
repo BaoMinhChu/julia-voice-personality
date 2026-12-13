@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   EMOTION_IDS,
   EMOTIONS,
@@ -13,6 +13,7 @@ import {
   type EmotionId,
   type GeminiVoiceName,
   type MouthSignal,
+  type SpeakResult,
 } from "./engine";
 
 function Copy({ text }: { text: string }) {
@@ -95,6 +96,28 @@ export default function App() {
   const [proxyToken, setProxyToken] = useState("");
   const [geminiVoice, setGeminiVoice] = useState<GeminiVoiceName>("Kore");
   const [proxyState, setProxyState] = useState<ProxyState>("unknown");
+  const [failSafe, setFailSafe] = useState<SpeakResult | null>(null);
+  const [cooldownSec, setCooldownSec] = useState(0);
+
+  useEffect(() => {
+    if (!failSafe) return;
+    const t = setInterval(() => setCooldownSec(synth.getFailSafeCooldownSec()), 1000);
+    return () => clearInterval(t);
+  }, [failSafe, synth]);
+
+  const speakFailSafe = async (simulateFailure?: "quota_exceeded") => {
+    setBusy(true);
+    const r = await synth.speakWithFailSafe(plan, {
+      proxyUrl,
+      proxyToken: proxyToken || undefined,
+      voiceName: geminiVoice,
+      simulateFailure,
+      onStatus: setStatus,
+    });
+    setFailSafe(r.fallbackTriggered ? r : null);
+    setCooldownSec(synth.getFailSafeCooldownSec());
+    setBusy(false);
+  };
 
   const plan = useMemo(() => buildSpeechPlan(text, override === "auto" ? undefined : override), [text, override]);
   const telemetryJson = JSON.stringify(
@@ -219,7 +242,32 @@ export default function App() {
           >
             Speak (Gemini Proxy)
           </button>
+          <button className="btn primary" disabled={busy} onClick={() => void speakFailSafe()}>
+            Speak (Gemini + Auto Fail-Safe)
+          </button>
+          <button className="btn" disabled={busy} onClick={() => void speakFailSafe("quota_exceeded")}>
+            Test Fail-Safe (Simulate Limit)
+          </button>
         </div>
+        <div className={`failsafe ${failSafe ? "tripped" : "armed"}`} role="status" aria-live="polite">
+          {failSafe ? (
+            <>
+              <span>
+                <b>Fail-Safe Active → Browser TTS</b> ({failSafe.fallbackReason ?? failSafe.fallbackCode}
+                {cooldownSec > 0 ? ` · Gemini retry in ${cooldownSec}s` : ""})
+              </span>
+              <button
+                className="btn small"
+                onClick={() => { synth.resetFailSafeCooldown(); setCooldownSec(0); setFailSafe(null); setStatus("Fail-safe cooldown reset. Gemini will be tried again."); }}
+              >
+                Reset Cooldown
+              </button>
+            </>
+          ) : (
+            <span><b>Gemini Primary · Browser TTS Fail-Safe Armed</b></span>
+          )}
+        </div>
+        <p className="security">Free tier: ServiceChat free tier, no billing linked → Google returns 429 on cap, so no hidden cost. Default model gemini-3.8-flash-tts; proxy guard 3 RPM / 40 RPD.</p>
         <p className="security">The Gemini key lives server-side only (Miu's cloud or a local proxy), never in GitHub Pages, the repo, or this browser.</p>
       </section>
 

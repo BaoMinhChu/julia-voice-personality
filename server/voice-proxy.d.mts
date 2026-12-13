@@ -8,6 +8,7 @@ export interface VoiceProxyOptions {
   model?: string;
   allowedOrigins?: string[];
   maxRpm?: number;
+  maxRpd?: number;
   fetchImpl?: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<unknown>;
 }
 export interface VoiceProxyServer {

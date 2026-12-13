@@ -14,6 +14,42 @@ export interface GeminiProxyHealth {
   model: string;
   defaultVoice: string;
   voices: string[];
+  limits?: { maxRpm: number; maxRpd: number; usedToday: number };
+}
+
+export type FailSafeCode = "quota_exceeded" | "network_error";
+
+/** Outcome of speakWithFailSafe: which engine actually spoke, and why a fallback happened. */
+export interface SpeakResult {
+  engineUsed: "gemini" | "browser-fallback";
+  fallbackTriggered: boolean;
+  fallbackCode?: string;
+  fallbackReason?: string;
+  cooldownRemainingSec?: number;
+}
+
+export interface FailSafeOptions {
+  proxyUrl: string;
+  proxyToken?: string;
+  voiceName?: GeminiVoiceName;
+  timeoutMs?: number;
+  simulateFailure?: FailSafeCode;
+  fetchImpl?: typeof fetch;
+  onStatus?: StatusFn;
+}
+
+const DEFAULT_TIMEOUT_MS = 12_000;
+const DEFAULT_COOLDOWN_SEC = 60;
+
+class ProxyFailure extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly httpStatus?: number,
+    readonly retryAfterSec?: number,
+  ) {
+    super(message);
+  }
 }
 
 const proxyBase = (proxyUrl: string) => proxyUrl.trim().replace(/\/+$/, "");
@@ -78,6 +114,8 @@ export class JuliaSynthesizer {
   private audio: HTMLAudioElement | null = null;
   private kokoro: KokoroInstance | null = null;
   private loading: Promise<boolean> | null = null;
+  private cooldownUntil = 0;
+  private cooldownCode = "quota_exceeded";
 
   get kokoroReady(): boolean {
     return this.kokoro !== null;
@@ -185,6 +223,124 @@ export class JuliaSynthesizer {
       if (my === this.token) onStatus("Done.");
     } catch (e) {
       onStatus(`Kokoro synthesis failed (${e instanceof Error ? e.message : String(e)}).`);
+    }
+  }
+
+  /** Seconds left in the fail-safe cooldown (0 when Gemini may be tried again). */
+  getFailSafeCooldownSec(): number {
+    return Math.max(0, Math.ceil((this.cooldownUntil - Date.now()) / 1000));
+  }
+
+  resetFailSafeCooldown(): void {
+    this.cooldownUntil = 0;
+  }
+
+  private startCooldown(code: string, sec: number): void {
+    this.cooldownCode = code;
+    this.cooldownUntil = Date.now() + Math.max(1, sec) * 1000;
+  }
+
+  /**
+   * Gemini first, browser TTS always. Any failure (quota, 5xx, auth, timeout, network, bad audio)
+   * falls back to speakInstant so Julia never goes silent. HTTP 429 starts a cooldown during which
+   * Gemini is not called at all.
+   */
+  async speakWithFailSafe(plan: SpeechPlan, opts: FailSafeOptions): Promise<SpeakResult> {
+    const onStatus = opts.onStatus ?? (() => {});
+    const fallback = async (code: string, reason: string, cooldownRemainingSec?: number): Promise<SpeakResult> => {
+      onStatus(`Fail-safe: Gemini unavailable (${reason}). Using browser TTS.`);
+      await this.speakInstant(plan, onStatus);
+      const r: SpeakResult = { engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: code, fallbackReason: reason };
+      if (cooldownRemainingSec !== undefined) r.cooldownRemainingSec = cooldownRemainingSec;
+      return r;
+    };
+
+    if (opts.simulateFailure) {
+      const code = opts.simulateFailure;
+      const reason = code === "quota_exceeded" ? "Simulated Gemini quota limit" : "Simulated network failure";
+      if (code === "quota_exceeded") this.startCooldown(code, DEFAULT_COOLDOWN_SEC);
+      return fallback(code, reason, code === "quota_exceeded" ? this.getFailSafeCooldownSec() : undefined);
+    }
+
+    const remaining = this.getFailSafeCooldownSec();
+    if (remaining > 0) {
+      return fallback(this.cooldownCode, `Cooling down after Gemini limit, ${remaining}s left`, remaining);
+    }
+
+    this.stop();
+    const my = this.token;
+    const doFetch = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    let url: string | null = null;
+    try {
+      onStatus("Asking Gemini proxy…");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (opts.proxyToken) headers.Authorization = `Bearer ${opts.proxyToken}`;
+      let res: Response;
+      try {
+        res = await doFetch(`${proxyBase(opts.proxyUrl)}/api/speak`, {
+          method: "POST",
+          headers,
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            text: plan.text,
+            emotion: plan.emotion,
+            geminiDirective: plan.geminiDirective,
+            voiceName: opts.voiceName ?? "Kore",
+          }),
+        });
+      } catch (e) {
+        if (ctrl.signal.aborted) throw new ProxyFailure("Gemini proxy timed out", "timeout");
+        throw new ProxyFailure(e instanceof Error ? e.message : String(e), "network_error");
+      }
+      if (!res.ok) {
+        let code = `http_${res.status}`;
+        let reason = `HTTP ${res.status}`;
+        let retry: number | undefined;
+        try {
+          const j = (await res.json()) as { error?: string; code?: string; retryAfterSec?: number };
+          code = j.code ?? code;
+          reason = j.error ?? reason;
+          retry = j.retryAfterSec;
+        } catch {
+          /* keep status-based code */
+        }
+        throw new ProxyFailure(reason, code, res.status, retry);
+      }
+      let blob: Blob;
+      try {
+        blob = await res.blob();
+      } catch (e) {
+        throw new ProxyFailure(e instanceof Error ? e.message : String(e), ctrl.signal.aborted ? "timeout" : "network_error");
+      }
+      if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+      url = URL.createObjectURL(blob);
+      const objectUrl = url;
+      onStatus(`Gemini voice (${opts.voiceName ?? "Kore"}) playing…`);
+      await new Promise<void>((resolve, reject) => {
+        try {
+          const a = new Audio(objectUrl);
+          this.audio = a;
+          a.volume = plan.profile.prosody.volume;
+          a.onended = () => resolve();
+          a.onerror = () => reject(new ProxyFailure("Audio could not be decoded or played", "playback_error"));
+          a.onpause = () => resolve(); // stop() pauses the element
+          a.play().catch((e: unknown) => reject(new ProxyFailure(e instanceof Error ? e.message : "Playback blocked", "playback_error")));
+        } catch (e) {
+          reject(new ProxyFailure(e instanceof Error ? e.message : String(e), "playback_error"));
+        }
+      });
+      if (my === this.token) onStatus("Done.");
+      return { engineUsed: "gemini", fallbackTriggered: false };
+    } catch (e) {
+      const f = e instanceof ProxyFailure ? e : new ProxyFailure(e instanceof Error ? e.message : String(e), "network_error");
+      if (f.httpStatus === 429) this.startCooldown(f.code, f.retryAfterSec ?? DEFAULT_COOLDOWN_SEC);
+      const left = f.httpStatus === 429 ? this.getFailSafeCooldownSec() : undefined;
+      return fallback(f.code, f.message, left);
+    } finally {
+      clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
     }
   }
 

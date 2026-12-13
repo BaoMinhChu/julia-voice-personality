@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { JuliaSynthesizer, buildSpeechPlan } from "..";
 import { createVoiceProxyServer, pcm16ToWav, redactSecret, type VoiceProxyOptions } from "../../../server/voice-proxy.mjs";
 
 const KEY = "AIzaSyFAKEKEYFORTESTING0123456789abcd";
@@ -86,7 +87,7 @@ describe("voice proxy server", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].url).not.toContain("key=");
     expect(calls[0].url).not.toContain(KEY);
-    expect(calls[0].url).toContain("/v1beta/models/gemini-2.5-flash-preview-tts:generateContent");
+    expect(calls[0].url).toContain("/v1beta/models/gemini-3.8-flash-tts:generateContent");
     expect(calls[0].init.headers["x-goog-api-key"]).toBe(KEY);
     const sent = JSON.parse(calls[0].init.body);
     expect(sent.generationConfig.responseModalities).toEqual(["AUDIO"]);
@@ -134,11 +135,168 @@ describe("voice proxy server", () => {
     expect((await post(base, { text: "x".repeat(9000) })).status).toBe(413);
     expect((await post(base, { text: "Hi" })).status).toBe(200);
     expect((await post(base, { text: "Hi" })).status).toBe(200);
-    expect((await post(base, { text: "Hi" })).status).toBe(429);
+    const limited = await post(base, { text: "Hi" });
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toMatchObject({ code: "proxy_rate_limited", fallback: "browser_tts", retryAfterSec: 60 });
 
     const noKey = await start({ apiKey: "", fetchImpl: mockFetch({ body: okBody }) });
     const res = await post(noKey, { text: "Hi" });
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: "GEMINI_API_KEY is not configured on the server proxy" });
+    expect(await res.json()).toEqual({ error: "GEMINI_API_KEY is not configured on the server proxy", code: "key_not_configured", fallback: "browser_tts" });
+  });
+});
+
+describe("fail-safe proxy errors", () => {
+  it("defaults: model gemini-3.8-flash-tts, limits on /health, no secrets", async () => {
+    const base = await start({ apiKey: KEY, maxRpm: undefined, fetchImpl: mockFetch({ body: okBody }) });
+    const text = await (await fetch(`${base}/health`)).text();
+    const j = JSON.parse(text);
+    expect(j.model).toBe("gemini-3.8-flash-tts");
+    expect(j.limits).toEqual({ maxRpm: 3, maxRpd: 40, usedToday: 0 });
+    expect(text).not.toContain(KEY);
+    await post(base, { text: "Hi" });
+    expect((await (await fetch(`${base}/health`)).json()).limits.usedToday).toBe(1);
+  });
+
+  it("upstream 429 RESOURCE_EXHAUSTED -> 429 quota_exceeded + browser_tts, secret redacted", async () => {
+    const base = await start({
+      apiKey: KEY,
+      fetchImpl: mockFetch({ ok: false, status: 429, body: null, raw: `{"error":{"status":"RESOURCE_EXHAUSTED","message":"quota hit for ${KEY}"}}` }),
+    });
+    const res = await post(base, { text: "Hi" });
+    const text = await res.text();
+    expect(res.status).toBe(429);
+    expect(JSON.parse(text)).toMatchObject({ code: "quota_exceeded", fallback: "browser_tts", retryAfterSec: 60 });
+    expect(text).not.toContain(KEY);
+    expect(text).not.toContain("AIza");
+  });
+
+  it("quota text on a non-429 upstream status is still quota_exceeded; Retry-After is honoured", async () => {
+    const fetchImpl = async () => ({ ok: false, status: 403, headers: new Headers({ "retry-after": "17" }), text: async () => "Quota exceeded for metric" });
+    const base = await start({ apiKey: KEY, fetchImpl });
+    const res = await post(base, { text: "Hi" });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "quota_exceeded", retryAfterSec: 17 });
+  });
+
+  it("other upstream/network errors -> 502 upstream_error, redacted", async () => {
+    const base = await start({ apiKey: KEY, fetchImpl: mockFetch({ ok: false, status: 500, body: null, raw: `boom ${KEY}` }) });
+    const res = await post(base, { text: "Hi" });
+    const text = await res.text();
+    expect(res.status).toBe(502);
+    expect(JSON.parse(text)).toMatchObject({ code: "upstream_error", fallback: "browser_tts" });
+    expect(text).not.toContain(KEY);
+    const thrower = await start({ apiKey: KEY, fetchImpl: async () => { throw new Error(`connect failed ${KEY}`); } });
+    const r2 = await post(thrower, { text: "Hi" });
+    const t2 = await r2.text();
+    expect(r2.status).toBe(502);
+    expect(JSON.parse(t2).code).toBe("upstream_error");
+    expect(t2).not.toContain(KEY);
+  });
+
+  it("daily cap maxRpd -> 429 daily_cap_reached", async () => {
+    const base = await start({ apiKey: KEY, maxRpd: 2, fetchImpl: mockFetch({ body: okBody }) });
+    expect((await post(base, { text: "Hi" })).status).toBe(200);
+    expect((await post(base, { text: "Hi" })).status).toBe(200);
+    const res = await post(base, { text: "Hi" });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "daily_cap_reached", fallback: "browser_tts", retryAfterSec: 3600 });
+  });
+});
+
+describe("JuliaSynthesizer.speakWithFailSafe", () => {
+  const plan = buildSpeechPlan("Good morning, Sir. Your day is clear.");
+  const opts = { proxyUrl: "http://127.0.0.1:8787" };
+  const json = (status: number, body: unknown) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+
+  function setup() {
+    const synth = new JuliaSynthesizer();
+    const instant = vi.spyOn(synth, "speakInstant").mockResolvedValue();
+    return { synth, instant };
+  }
+
+  it("429 quota_exceeded -> browser TTS, and the cooldown skips fetch on the next call", async () => {
+    const { synth, instant } = setup();
+    const fetchImpl = json(429, { error: "quota", code: "quota_exceeded", fallback: "browser_tts", retryAfterSec: 30 });
+    const r = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl });
+    expect(r).toMatchObject({ engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: "quota_exceeded" });
+    expect(r.cooldownRemainingSec).toBeGreaterThan(0);
+    expect(r.cooldownRemainingSec).toBeLessThanOrEqual(30);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(instant).toHaveBeenCalledTimes(1);
+
+    const r2 = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1); // no new network call
+    expect(instant).toHaveBeenCalledTimes(2);
+    expect(r2).toMatchObject({ engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: "quota_exceeded" });
+    expect(r2.cooldownRemainingSec).toBeGreaterThan(0);
+
+    synth.resetFailSafeCooldown();
+    expect(synth.getFailSafeCooldownSec()).toBe(0);
+  });
+
+  it("503 key_not_configured -> browser TTS (no cooldown)", async () => {
+    const { synth, instant } = setup();
+    const r = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl: json(503, { error: "no key", code: "key_not_configured", fallback: "browser_tts" }) });
+    expect(r).toMatchObject({ engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: "key_not_configured" });
+    expect(synth.getFailSafeCooldownSec()).toBe(0);
+    expect(instant).toHaveBeenCalledTimes(1);
+  });
+
+  it("502 upstream_error -> browser TTS", async () => {
+    const { synth, instant } = setup();
+    const r = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl: json(502, { error: "bad gateway", code: "upstream_error", fallback: "browser_tts" }) });
+    expect(r).toMatchObject({ engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: "upstream_error", fallbackReason: "bad gateway" });
+    expect(instant).toHaveBeenCalledTimes(1);
+  });
+
+  it("network rejection -> browser TTS", async () => {
+    const { synth, instant } = setup();
+    const r = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl: vi.fn(async () => { throw new TypeError("Failed to fetch"); }) });
+    expect(r).toMatchObject({ engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: "network_error" });
+    expect(instant).toHaveBeenCalledTimes(1);
+  });
+
+  it("timeout -> browser TTS", async () => {
+    const { synth, instant } = setup();
+    const fetchImpl = ((_u: unknown, init?: RequestInit) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))) as unknown as typeof fetch;
+    const r = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl, timeoutMs: 20 });
+    expect(r).toMatchObject({ engineUsed: "browser-fallback", fallbackCode: "timeout" });
+    expect(instant).toHaveBeenCalledTimes(1);
+  });
+
+  it("simulateFailure: quota_exceeded -> browser TTS without fetch, sets cooldown", async () => {
+    const { synth, instant } = setup();
+    const fetchImpl = vi.fn();
+    const r = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl: fetchImpl as unknown as typeof fetch, simulateFailure: "quota_exceeded" });
+    expect(r).toMatchObject({ engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: "quota_exceeded" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(instant).toHaveBeenCalledTimes(1);
+    expect(synth.getFailSafeCooldownSec()).toBeGreaterThan(0);
+  });
+
+  it("happy path -> gemini, no fallback, browser TTS untouched", async () => {
+    const { synth, instant } = setup();
+    class FakeAudio {
+      volume = 1;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onpause: (() => void) | null = null;
+      play() { queueMicrotask(() => this.onended?.()); return Promise.resolve(); }
+      pause() {}
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fake");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "Content-Type": "audio/wav" } }));
+    const r = await synth.speakWithFailSafe(plan, { ...opts, fetchImpl });
+    expect(r).toEqual({ engineUsed: "gemini", fallbackTriggered: false });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(instant).not.toHaveBeenCalled();
+    expect(createUrl).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });

@@ -7,7 +7,8 @@ import { pathToFileURL } from "node:url";
 
 export const ALLOWED_VOICES = ["Kore", "Sulafat", "Aoede", "Leda"];
 export const DEFAULT_VOICE = "Kore";
-const DEFAULT_MODEL = "gemini-2.5-flash-preview-tts";
+// gemini-2.5-flash-preview-tts is scheduled for shutdown on 2026-12-18.
+const DEFAULT_MODEL = "gemini-3.8-flash-tts";
 const DEFAULT_ORIGINS = [
   "https://baominhchu.github.io",
   "http://localhost:5173",
@@ -19,6 +20,7 @@ const MAX_BODY = 8 * 1024;
 const MAX_TEXT = 500;
 const MAX_DIRECTIVE = 1000;
 const WINDOW_MS = 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 /** Prepend a 44-byte RIFF/WAVE header (PCM, mono, 16-bit) to raw PCM16 little-endian data. */
 export function pcm16ToWav(pcmBuffer, sampleRate = 24000) {
@@ -54,9 +56,11 @@ function safeEqual(a, b) {
 }
 
 class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = "error", retryAfterSec) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.retryAfterSec = retryAfterSec;
   }
 }
 
@@ -70,7 +74,7 @@ function readJson(req) {
       size += c.length;
       if (size > MAX_BODY) {
         failed = true;
-        reject(new HttpError(413, "Request body exceeds 8 KB"));
+        reject(new HttpError(413, "Request body exceeds 8 KB", "body_too_large"));
         return;
       }
       chunks.push(c);
@@ -82,10 +86,10 @@ function readJson(req) {
         if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error();
         resolve(v);
       } catch {
-        reject(new HttpError(400, "Body must be a JSON object"));
+        reject(new HttpError(400, "Body must be a JSON object", "bad_request"));
       }
     });
-    req.on("error", () => !failed && reject(new HttpError(400, "Could not read request body")));
+    req.on("error", () => !failed && reject(new HttpError(400, "Could not read request body", "bad_request")));
   });
 }
 
@@ -98,16 +102,32 @@ export function createVoiceProxyServer(options = {}) {
     .map((s) => String(s).trim())
     .filter(Boolean);
   const allowedOrigins = new Set([...DEFAULT_ORIGINS, ...extraOrigins]);
-  const maxRpm = Number(options.maxRpm ?? env.VOICE_PROXY_MAX_RPM ?? 12);
+  // Google AI Studio free-tier audio guard: 3 requests/minute, 40 requests/day (sliding windows).
+  const maxRpm = Number(options.maxRpm ?? env.VOICE_PROXY_MAX_RPM ?? 3);
+  const maxRpd = Number(options.maxRpd ?? env.VOICE_PROXY_MAX_RPD ?? 40);
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
-  const hits = [];
+  const hits = []; // timestamps within the last 24h (oldest first)
 
-  function rateLimited() {
+  function prune(now) {
+    while (hits.length && now - hits[0] >= DAY_MS) hits.shift();
+  }
+  function usedToday() {
+    prune(Date.now());
+    return hits.length;
+  }
+  /** Returns null if allowed (and records the hit), else the structured HttpError to throw. */
+  function checkLimits() {
     const now = Date.now();
-    while (hits.length && now - hits[0] >= WINDOW_MS) hits.shift();
-    if (hits.length >= maxRpm) return true;
+    prune(now);
+    if (hits.length >= maxRpd) {
+      return new HttpError(429, "Daily request cap reached; try again later", "daily_cap_reached", 3600);
+    }
+    const lastMinute = hits.filter((t) => now - t < WINDOW_MS).length;
+    if (lastMinute >= maxRpm) {
+      return new HttpError(429, "Rate limit exceeded; try again in a minute", "proxy_rate_limited", 60);
+    }
     hits.push(now);
-    return false;
+    return null;
   }
 
   function send(res, status, body, headers = {}) {
@@ -124,21 +144,22 @@ export function createVoiceProxyServer(options = {}) {
   async function speak(req, res, cors) {
     if (proxyToken) {
       const m = /^Bearer (.+)$/.exec(req.headers.authorization ?? "");
-      if (!m || !safeEqual(m[1], proxyToken)) throw new HttpError(401, "Unauthorized");
+      if (!m || !safeEqual(m[1], proxyToken)) throw new HttpError(401, "Unauthorized", "unauthorized");
     }
     const body = await readJson(req);
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    if (!text || text.length > MAX_TEXT) throw new HttpError(400, `text must be 1-${MAX_TEXT} characters`);
+    if (!text || text.length > MAX_TEXT) throw new HttpError(400, `text must be 1-${MAX_TEXT} characters`, "bad_request");
     const directive = body.geminiDirective;
     if (directive !== undefined && (typeof directive !== "string" || directive.length > MAX_DIRECTIVE)) {
-      throw new HttpError(400, `geminiDirective must be a string up to ${MAX_DIRECTIVE} characters`);
+      throw new HttpError(400, `geminiDirective must be a string up to ${MAX_DIRECTIVE} characters`, "bad_request");
     }
     const voiceName = body.voiceName ?? DEFAULT_VOICE;
     if (!ALLOWED_VOICES.includes(voiceName)) {
-      throw new HttpError(400, `voiceName must be one of: ${ALLOWED_VOICES.join(", ")}`);
+      throw new HttpError(400, `voiceName must be one of: ${ALLOWED_VOICES.join(", ")}`, "bad_request");
     }
-    if (rateLimited()) throw new HttpError(429, "Rate limit exceeded; try again in a minute");
-    if (!apiKey) throw new HttpError(503, "GEMINI_API_KEY is not configured on the server proxy");
+    if (!apiKey) throw new HttpError(503, "GEMINI_API_KEY is not configured on the server proxy", "key_not_configured");
+    const limited = checkLimits();
+    if (limited) throw limited;
 
     const prompt = directive?.trim()
       ? `${directive.trim()}\n\nSay the following exactly as written, in that style:\n${text}`
@@ -158,11 +179,17 @@ export function createVoiceProxyServer(options = {}) {
         }),
       });
     } catch (e) {
-      throw new HttpError(502, `Upstream request failed: ${redactSecret(e?.message, apiKey)}`);
+      throw new HttpError(502, `Upstream request failed: ${redactSecret(e?.message, apiKey)}`, "upstream_error");
     }
     const raw = await upstream.text();
     if (!upstream.ok) {
-      throw new HttpError(502, `Gemini error ${upstream.status}: ${redactSecret(raw, apiKey).slice(0, 500)}`);
+      const safe = redactSecret(raw, apiKey).slice(0, 500);
+      if (upstream.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(raw)) {
+        const ra = Number(upstream.headers?.get?.("retry-after"));
+        const retryAfterSec = Number.isFinite(ra) && ra > 0 ? Math.ceil(ra) : 60;
+        throw new HttpError(429, `Gemini quota exceeded: ${safe}`, "quota_exceeded", retryAfterSec);
+      }
+      throw new HttpError(502, `Gemini error ${upstream.status}: ${safe}`, "upstream_error");
     }
     let part;
     try {
@@ -171,7 +198,7 @@ export function createVoiceProxyServer(options = {}) {
     } catch {
       /* handled below */
     }
-    if (!part) throw new HttpError(502, "Gemini returned no audio");
+    if (!part) throw new HttpError(502, "Gemini returned no audio", "upstream_error");
     const mime = String(part.inlineData.mimeType ?? "");
     const rate = Number(/rate=(\d+)/i.exec(mime)?.[1]) || 24000;
     const wav = pcm16ToWav(Buffer.from(part.inlineData.data, "base64"), rate);
@@ -183,7 +210,7 @@ export function createVoiceProxyServer(options = {}) {
     const cors = {};
     if (origin) {
       if (!allowedOrigins.has(origin)) {
-        send(res, 403, { error: "Origin not allowed" }, { Vary: "Origin" });
+        send(res, 403, { error: "Origin not allowed", code: "origin_not_allowed", fallback: "browser_tts" }, { Vary: "Origin" });
         return;
       }
       cors["Access-Control-Allow-Origin"] = origin;
@@ -206,16 +233,20 @@ export function createVoiceProxyServer(options = {}) {
           model,
           defaultVoice: DEFAULT_VOICE,
           voices: ALLOWED_VOICES,
+          limits: { maxRpm, maxRpd, usedToday: usedToday() },
         }, cors);
       } else if (req.method === "POST" && path === "/api/speak") {
         await speak(req, res, cors);
       } else {
-        throw new HttpError(404, "Not found");
+        throw new HttpError(404, "Not found", "not_found");
       }
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
       const message = e instanceof HttpError ? e.message : "Internal error";
-      if (!res.headersSent) send(res, status, { error: redactSecret(message, apiKey) }, cors);
+      const code = e instanceof HttpError ? e.code : "upstream_error";
+      const out = { error: redactSecret(message, apiKey), code, fallback: "browser_tts" };
+      if (e instanceof HttpError && e.retryAfterSec) out.retryAfterSec = e.retryAfterSec;
+      if (!res.headersSent) send(res, status, out, cors);
     }
   });
 }
