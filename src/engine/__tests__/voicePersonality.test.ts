@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   EMOTIONS,
   EMOTION_IDS,
+  DEFAULT_LATENCY_PROFILE,
+  LATENCY_PROFILES,
+  LATENCY_PROFILE_IDS,
+  resolveAntennaLatency,
+  getExpressionSignal,
   JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   VOICE_ENGINE_BENCHMARK,
@@ -159,7 +164,7 @@ describe("70/30 cohesive personality blend", () => {
   it("buildSpeechPlan exposes expressionSignal { antenna, mouth }, blend, and keeps antennaSignal", () => {
     for (const id of EMOTION_IDS) {
       const p = buildSpeechPlan("Plain line.", id);
-      expect(p.expressionSignal).toEqual({ antenna: EMOTIONS[id].antennaSignal, mouth: EMOTIONS[id].mouthSignal });
+      expect(p.expressionSignal).toEqual({ antenna: EMOTIONS[id].antennaSignal, mouth: EMOTIONS[id].mouthSignal, latency: p.latencySignal });
       expect(p.antennaSignal).toEqual(p.expressionSignal.antenna);
       expect(p.mouthSignal).toEqual(p.expressionSignal.mouth);
       expect(p.blend).toEqual(JULIA_PERSONA.blend);
@@ -170,4 +175,68 @@ describe("70/30 cohesive personality blend", () => {
 
 describe("benchmark", () => {
   it("lists 5 engines", () => expect(VOICE_ENGINE_BENCHMARK).toHaveLength(5));
+});
+
+describe("antenna latency profiles", () => {
+  const RANGES = { fast: [120, 200], medium: [350, 500], delayed: [800, 1200] } as const;
+  const lcg = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+
+  it("defaults to medium", () => {
+    expect(DEFAULT_LATENCY_PROFILE).toBe("medium");
+    expect(resolveAntennaLatency().profileId).toBe("medium");
+    expect(LATENCY_PROFILE_IDS).toEqual(["fast", "medium", "delayed"]);
+  });
+
+  for (const id of LATENCY_PROFILE_IDS) {
+    const [min, max] = RANGES[id];
+    const lo = Math.round(min * 0.8);
+    const hi = Math.round(max * 1.2);
+
+    it(`${id}: exact range and flags`, () => {
+      const p = LATENCY_PROFILES[id];
+      expect([p.minMs, p.maxMs]).toEqual([min, max]);
+      expect(p.preDip).toBe(id === "medium");
+      expect(p.slowWag).toBe(id === "delayed");
+      expect(p.behavior).toBe({ fast: "quick-start", medium: "pre-dip", delayed: "still-then-slow-wag" }[id]);
+    });
+
+    it(`${id}: extremes and 100 random draws obey every rule`, () => {
+      const draws = [resolveAntennaLatency(id, () => 0), resolveAntennaLatency(id, () => 1)];
+      expect(draws[0].sampledDelayMs).toBe(lo);
+      expect(draws[1].sampledDelayMs).toBe(hi);
+      const rng = lcg(42);
+      for (let i = 0; i < 100; i++) draws.push(resolveAntennaLatency(id, rng), resolveAntennaLatency(id));
+      for (const d of draws) {
+        expect(d.sampledDelayMs).toBeGreaterThan(0);
+        expect(d.sampledDelayMs).toBeGreaterThanOrEqual(lo);
+        expect(d.sampledDelayMs).toBeLessThanOrEqual(hi);
+        expect(Number.isInteger(d.sampledDelayMs)).toBe(true);
+        expect(d.easing).toBe("ease-in");
+        expect(d.interruptible).toBe(true);
+        expect(d.jitterPct).toBe(20);
+        expect(d.preDip).toBe(id === "medium");
+        expect(d.slowWag).toBe(id === "delayed");
+      }
+      expect(new Set(draws.slice(2).map((d) => d.sampledDelayMs)).size).toBeGreaterThan(10);
+    });
+  }
+
+  it("getExpressionSignal carries latency, defaulting to medium", () => {
+    expect(getExpressionSignal("warm").latency.profileId).toBe("medium");
+    expect(getExpressionSignal("warm", "fast", () => 0).latency.sampledDelayMs).toBe(96);
+  });
+
+  it("buildSpeechPlan defaults to medium and honors fast / delayed", () => {
+    const d = buildSpeechPlan("Morning, Sir.");
+    expect(d.latencyProfile).toBe("medium");
+    expect(d.expressionSignal.latency.profileId).toBe("medium");
+    expect(d.expressionSignal.latency).toBe(d.latencySignal);
+    for (const id of ["fast", "delayed"] as const) {
+      const p = buildSpeechPlan("Morning, Sir.", "warm", { latencyProfile: id, rng: () => 0.5 });
+      expect(p.latencyProfile).toBe(id);
+      expect(p.expressionSignal.latency.profileId).toBe(id);
+      expect(p.expressionSignal.latency.sampledDelayMs).toBeGreaterThan(0);
+      expect(p.expressionSignal.antenna).toEqual(EMOTIONS.warm.antennaSignal);
+    }
+  });
 });

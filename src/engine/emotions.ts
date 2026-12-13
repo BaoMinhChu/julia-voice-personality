@@ -48,10 +48,73 @@ export interface MouthSignal {
   hint: string;
 }
 
-/** Combined face telemetry: antenna + mouth. */
+export type LatencyProfileId = "fast" | "medium" | "delayed";
+export const LATENCY_PROFILE_IDS: LatencyProfileId[] = ["fast", "medium", "delayed"];
+/** Recommended default. */
+export const DEFAULT_LATENCY_PROFILE: LatencyProfileId = "medium";
+
+export type LatencyBehavior = "quick-start" | "pre-dip" | "still-then-slow-wag";
+
+/** How long the egg antenna waits before reacting to a new emotion. */
+export interface LatencyProfile {
+  id: LatencyProfileId;
+  label: string;
+  minMs: number;
+  maxMs: number;
+  behavior: LatencyBehavior;
+  /** Small dip before the main move. */ preDip: boolean;
+  /** Stays still, then wags slowly. */ slowWag: boolean;
+}
+
+export const LATENCY_PROFILES: Record<LatencyProfileId, LatencyProfile> = {
+  fast: { id: "fast", label: "Fast", minMs: 120, maxMs: 200, behavior: "quick-start", preDip: false, slowWag: false },
+  medium: { id: "medium", label: "Medium", minMs: 350, maxMs: 500, behavior: "pre-dip", preDip: true, slowWag: false },
+  delayed: { id: "delayed", label: "Delayed", minMs: 800, maxMs: 1200, behavior: "still-then-slow-wag", preDip: false, slowWag: true },
+};
+
+/** One sampled latency. The four rules hold for every profile and every draw. */
+export interface ResolvedAntennaLatency {
+  profileId: LatencyProfileId;
+  minMs: number;
+  maxMs: number;
+  behavior: LatencyBehavior;
+  preDip: boolean;
+  slowWag: boolean;
+  /** Never zero: always >= 1. */ sampledDelayMs: number;
+  easing: "ease-in";
+  interruptible: true;
+  jitterPct: 20;
+}
+
+const JITTER_PCT = 20;
+
+/** Pick a base in [minMs, maxMs], apply a jitter factor in [0.8, 1.2], round, clamp >= 1. rng must return [0, 1]. */
+export function resolveAntennaLatency(
+  profileId: LatencyProfileId = DEFAULT_LATENCY_PROFILE,
+  rng: () => number = Math.random,
+): ResolvedAntennaLatency {
+  const p = LATENCY_PROFILES[profileId] ?? LATENCY_PROFILES[DEFAULT_LATENCY_PROFILE];
+  const base = p.minMs + rng() * (p.maxMs - p.minMs);
+  const jitter = 1 + ((rng() * 2 - 1) * JITTER_PCT) / 100;
+  return {
+    profileId: p.id,
+    minMs: p.minMs,
+    maxMs: p.maxMs,
+    behavior: p.behavior,
+    preDip: p.preDip,
+    slowWag: p.slowWag,
+    sampledDelayMs: Math.max(1, Math.round(base * jitter)),
+    easing: "ease-in",
+    interruptible: true,
+    jitterPct: JITTER_PCT,
+  };
+}
+
+/** Combined face telemetry: antenna + mouth + antenna response latency. */
 export interface ExpressionSignal {
   antenna: AntennaSignal;
   mouth: MouthSignal;
+  latency: ResolvedAntennaLatency;
 }
 
 export interface Prosody {
@@ -179,9 +242,13 @@ export const EMOTIONS: Record<EmotionId, EmotionProfile> = {
   },
 };
 
-export function getExpressionSignal(id: EmotionId): ExpressionSignal {
+export function getExpressionSignal(
+  id: EmotionId,
+  latencyProfile: LatencyProfileId = DEFAULT_LATENCY_PROFILE,
+  rng?: () => number,
+): ExpressionSignal {
   const p = EMOTIONS[id];
-  return { antenna: p.antennaSignal, mouth: p.mouthSignal };
+  return { antenna: p.antennaSignal, mouth: p.mouthSignal, latency: resolveAntennaLatency(latencyProfile, rng) };
 }
 
 export function getEmotionProfile(id: EmotionId): EmotionProfile {

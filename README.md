@@ -39,6 +39,24 @@ One cohesive voice, not a mode switcher (modes are deferred to a later build).
 The static egg preview renders both straight from the plan; the Telemetry JSON tab shows `{ blend, antenna, mouth }`.
 
 Emotions: composed, warm, amused, focused, alert, concerned, celebrating.
+### Antenna latency profiles
+
+`expressionSignal.latency` (also `plan.latencySignal`) says how long the egg antenna waits before reacting to a new emotion. Pick a profile with `buildSpeechPlan(text, emotion, { latencyProfile, rng })`; default is **medium**.
+
+| Profile | Delay | Behaviour |
+|---|---|---|
+| `fast` | 120–200ms | `quick-start` |
+| `medium` (default) | 350–500ms | `pre-dip` (small dip first) |
+| `delayed` | 800–1200ms | `still-then-slow-wag` |
+
+Rules on every profile and every sample:
+1. Never zero: `sampledDelayMs >= 1`.
+2. `easing: "ease-in"`.
+3. `interruptible: true`: the UI clears the pending timer when a new emotion is picked.
+4. Random ±20%: a base in `[minMs, maxMs]` times a factor in `[0.8, 1.2]`, rounded, clamped to at least 1 (`jitterPct: 20`).
+
+The tester has Fast / Medium / Delayed buttons, a **Re-sample (±20%)** button, and shows `{ blend, antenna, mouth, latency }` in the Telemetry JSON.
+
 The antenna and mouth signals are the telemetry contract for the future Rose-style egg animation.
 
 ## $0 TTS comparison

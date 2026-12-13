@@ -3,6 +3,9 @@ import {
   EMOTION_IDS,
   EMOTIONS,
   GEMINI_VOICES,
+  LATENCY_PROFILES,
+  LATENCY_PROFILE_IDS,
+  DEFAULT_LATENCY_PROFILE,
   JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   JuliaSynthesizer,
@@ -12,6 +15,7 @@ import {
   type AntennaSignal,
   type EmotionId,
   type GeminiVoiceName,
+  type LatencyProfileId,
   type MouthSignal,
   type SpeakResult,
 } from "./engine";
@@ -44,18 +48,19 @@ function mouthPaths(m: MouthSignal) {
   return { upper, lower };
 }
 
-function Egg({ antenna, mouth }: { antenna: AntennaSignal; mouth: MouthSignal }) {
+function Egg({ antenna, mouth, delayMs, waitKey }: { antenna: AntennaSignal; mouth: MouthSignal; delayMs: number; waitKey: number }) {
   const { colorHex: color, tiltDeg: tilt, pulseHz, glowIntensity: glow } = antenna;
   const m = mouthPaths(mouth);
   return (
     <svg viewBox="0 0 120 150" className="egg" role="img" aria-label={`Julia egg, antenna ${antenna.mode}, mouth ${mouth.shape}`}>
       <g
         className="antenna"
-        style={{ transform: `rotate(${tilt}deg)`, transformOrigin: "60px 40px", ["--pulse" as string]: `${1 / pulseHz}s` }}
+        style={{ transform: `rotate(${tilt}deg)`, transitionTimingFunction: "ease-in", transformOrigin: "60px 40px", ["--pulse" as string]: `${1 / pulseHz}s` }}
       >
         <line x1="60" y1="40" x2="60" y2="14" stroke="#6b625a" strokeWidth="2" strokeLinecap="round" />
         <circle cx="60" cy="11" r="6" fill={color} className="tip" style={{ filter: `drop-shadow(0 0 ${4 + glow * 10}px ${color})` }} />
       </g>
+      <rect key={waitKey} className="latency-bar" x="40" y="146" width="40" height="3" rx="1.5" style={{ ["--wait" as string]: `${delayMs}ms` }} />
       <path d="M60 36 C92 36 106 82 106 102 C106 128 86 146 60 146 C34 146 14 128 14 102 C14 82 28 36 60 36 Z" fill="#26221f" stroke="#3a3430" strokeWidth="2" />
       <ellipse cx="46" cy="76" rx="8" ry="14" fill="#fff" opacity="0.06" />
       <circle cx="46" cy="86" r="3" fill="#ece4db" />
@@ -79,6 +84,12 @@ const PROXY_PILL: Record<ProxyState, string> = {
   ready: "Ready (key set)",
   "no-key": "Reachable (key missing)",
   offline: "Offline",
+};
+
+const LATENCY_LABELS: Record<LatencyProfileId, string> = {
+  fast: "Fast · 120–200ms",
+  medium: "Medium · 350–500ms · Pre-dip (Default)",
+  delayed: "Delayed · 800–1200ms · Still → Slow Wag",
 };
 
 type Tab = "azure" | "gemini" | "telemetry";
@@ -119,9 +130,25 @@ export default function App() {
     setBusy(false);
   };
 
-  const plan = useMemo(() => buildSpeechPlan(text, override === "auto" ? undefined : override), [text, override]);
+  const [latencyProfile, setLatencyProfile] = useState<LatencyProfileId>(DEFAULT_LATENCY_PROFILE);
+  const [resampleKey, setResampleKey] = useState(0);
+  const plan = useMemo(
+    () => buildSpeechPlan(text, override === "auto" ? undefined : override, { latencyProfile }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [text, override, latencyProfile, resampleKey],
+  );
+
+  // The antenna lags the emotion by the sampled delay; a new pick clears the pending timer (interruptible).
+  const [antennaEmotion, setAntennaEmotion] = useState<EmotionId>(plan.emotion);
+  const delayRef = useRef(plan.latencySignal.sampledDelayMs);
+  delayRef.current = plan.latencySignal.sampledDelayMs;
+  useEffect(() => {
+    const t = setTimeout(() => setAntennaEmotion(plan.emotion), delayRef.current);
+    return () => clearTimeout(t);
+  }, [plan.emotion, latencyProfile, resampleKey]);
+
   const telemetryJson = JSON.stringify(
-    { blend: plan.blend, antenna: plan.expressionSignal.antenna, mouth: plan.expressionSignal.mouth },
+    { blend: plan.blend, antenna: plan.expressionSignal.antenna, mouth: plan.expressionSignal.mouth, latency: plan.expressionSignal.latency },
     null,
     2,
   );
@@ -175,6 +202,18 @@ export default function App() {
             )}
             <button className="btn ghost" onClick={() => { synth.stop(); setBusy(false); setStatus("Stopped."); }}>Stop</button>
           </div>
+          <div className="latency" role="group" aria-label="Antenna Latency Profile">
+            <span className="latency-title">Antenna Latency Profile</span>
+            <div className="chips">
+              {LATENCY_PROFILE_IDS.map((id) => (
+                <button key={id} className={`chip ${latencyProfile === id ? "on" : ""}`} aria-pressed={latencyProfile === id} onClick={() => setLatencyProfile(id)}>
+                  {LATENCY_LABELS[id]}
+                </button>
+              ))}
+              <button className="btn small resample" onClick={() => setResampleKey((k) => k + 1)}>Re-sample (±20%)</button>
+            </div>
+            <span className="pill rules">never 0ms · ease-in · interruptible · ±20%</span>
+          </div>
           <p className="status" aria-live="polite">{status}</p>
 
           <div className="score">
@@ -187,10 +226,16 @@ export default function App() {
           </div>
         </div>
         <aside className="egg-card">
-          <Egg antenna={plan.expressionSignal.antenna} mouth={plan.expressionSignal.mouth} />
+          <Egg
+            antenna={EMOTIONS[antennaEmotion].antennaSignal}
+            mouth={plan.expressionSignal.mouth}
+            delayMs={plan.latencySignal.sampledDelayMs}
+            waitKey={resampleKey * 1000 + EMOTION_IDS.indexOf(plan.emotion) * 10 + LATENCY_PROFILE_IDS.indexOf(latencyProfile)}
+          />
           <b>{plan.profile.label}</b>
           <small>{plan.profile.summary}</small>
           <small className="hint">Antenna: {plan.antennaSignal.mode} · Mouth: {plan.mouthSignal.shape}</small>
+          <small className="hint">Latency: {plan.latencySignal.sampledDelayMs}ms ({LATENCY_PROFILES[latencyProfile].behavior})</small>
           <pre className="badge">{telemetryJson}</pre>
         </aside>
       </section>

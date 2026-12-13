@@ -1,7 +1,11 @@
 import { JULIA_PERSONA, auditVoiceText, type PersonalityBlend, type VoiceAuditResult } from "./persona";
 import {
+  DEFAULT_LATENCY_PROFILE,
   EMOTIONS,
   buildAzureSsml,
+  resolveAntennaLatency,
+  type LatencyProfileId,
+  type ResolvedAntennaLatency,
   type AntennaSignal,
   type ExpressionSignal,
   type MouthSignal,
@@ -93,13 +97,22 @@ export interface SpeechPlan {
   antennaSignal: AntennaSignal;
   mouthSignal: MouthSignal;
   expressionSignal: ExpressionSignal;
+  latencyProfile: LatencyProfileId;
+  /** Same object as expressionSignal.latency. */
+  latencySignal: ResolvedAntennaLatency;
   blend: PersonalityBlend;
 }
 
-export function buildSpeechPlan(text: string, overrideEmotion?: EmotionId): SpeechPlan {
+export function buildSpeechPlan(
+  text: string,
+  overrideEmotion?: EmotionId,
+  opts?: { latencyProfile?: LatencyProfileId; rng?: () => number },
+): SpeechPlan {
   const c = classifyEmotion(text);
   const emotion = overrideEmotion ?? c.emotion;
   const profile = EMOTIONS[emotion];
+  const latencyProfile = opts?.latencyProfile ?? DEFAULT_LATENCY_PROFILE;
+  const latencySignal = resolveAntennaLatency(latencyProfile, opts?.rng);
   return {
     text,
     emotion,
@@ -113,7 +126,9 @@ export function buildSpeechPlan(text: string, overrideEmotion?: EmotionId): Spee
     kokoroConfig: profile.kokoroConfig,
     antennaSignal: profile.antennaSignal,
     mouthSignal: profile.mouthSignal,
-    expressionSignal: { antenna: profile.antennaSignal, mouth: profile.mouthSignal },
+    latencyProfile,
+    latencySignal,
+    expressionSignal: { antenna: profile.antennaSignal, mouth: profile.mouthSignal, latency: latencySignal },
     blend: JULIA_PERSONA.blend,
   };
 }
