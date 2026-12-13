@@ -1,0 +1,18 @@
+export declare const ALLOWED_VOICES: string[];
+export declare const DEFAULT_VOICE: string;
+export declare function pcm16ToWav(pcmBuffer: Uint8Array, sampleRate?: number): Uint8Array;
+export declare function redactSecret(text: unknown, secret?: string): string;
+export interface VoiceProxyOptions {
+  apiKey?: string;
+  proxyToken?: string;
+  model?: string;
+  allowedOrigins?: string[];
+  maxRpm?: number;
+  fetchImpl?: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<unknown>;
+}
+export interface VoiceProxyServer {
+  listen(port: number, host: string, cb?: () => void): unknown;
+  close(cb?: () => void): unknown;
+  address(): { port: number } | string | null;
+}
+export declare function createVoiceProxyServer(options?: VoiceProxyOptions): VoiceProxyServer;

@@ -46,3 +46,10 @@ select { background:#120f0d; border:1px solid var(--line); border-radius:8px; pa
 .scroll { overflow-x:auto; } table { width:100%; border-collapse:collapse; font-size:.85rem; }
 th,td { text-align:left; padding:10px; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--accent); font-weight:600; white-space:nowrap; }
 td:first-child { font-weight:600; min-width:180px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+.field { display:flex; flex-direction:column; gap:4px; font-size:.8rem; color:var(--mute); }
+.field input { font:inherit; color:var(--text); background:#120f0d; border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+.field input:focus { outline:2px solid var(--accent); outline-offset:2px; }
+.pill { padding:3px 12px; border-radius:999px; border:1px solid var(--line); font-size:.8rem; color:var(--mute); }
+.pill.ready { border-color:#8fd694; color:#8fd694; } .pill.no-key { border-color:var(--accent); color:var(--accent); } .pill.offline { border-color:#ff6b5e; color:#ff6b5e; }
+.security { color:var(--mute); font-size:.8rem; margin:12px 0 0; }

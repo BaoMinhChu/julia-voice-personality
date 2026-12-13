@@ -1,7 +1,28 @@
 /** Browser-only $0 synthesis: Instant (Web Speech) and opt-in Kokoro-82M neural. */
 import type { SpeechPlan } from "./classifier";
 
-export type SynthMode = "instant" | "kokoro";
+export type SynthMode = "instant" | "kokoro" | "gemini-proxy";
+
+/** Voices the server-side proxy allows. No API key ever lives in this client code. */
+export const GEMINI_VOICES = ["Kore", "Sulafat", "Aoede", "Leda"] as const;
+export type GeminiVoiceName = (typeof GEMINI_VOICES)[number];
+
+export interface GeminiProxyHealth {
+  ok: boolean;
+  keyConfigured: boolean;
+  authRequired: boolean;
+  model: string;
+  defaultVoice: string;
+  voices: string[];
+}
+
+const proxyBase = (proxyUrl: string) => proxyUrl.trim().replace(/\/+$/, "");
+
+export async function checkGeminiProxyHealth(proxyUrl: string): Promise<GeminiProxyHealth> {
+  const res = await fetch(`${proxyBase(proxyUrl)}/health`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Proxy health check failed (HTTP ${res.status})`);
+  return (await res.json()) as GeminiProxyHealth;
+}
 export type StatusFn = (message: string) => void;
 
 const KOKORO_CDN = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
@@ -164,6 +185,60 @@ export class JuliaSynthesizer {
       if (my === this.token) onStatus("Done.");
     } catch (e) {
       onStatus(`Kokoro synthesis failed (${e instanceof Error ? e.message : String(e)}).`);
+    }
+  }
+
+  /** Speak via the server-side Gemini proxy. Call from an explicit user click. */
+  async speakViaGeminiProxy(
+    plan: SpeechPlan,
+    opts: { proxyUrl: string; proxyToken?: string; voiceName?: GeminiVoiceName },
+    onStatus: StatusFn = () => {},
+  ): Promise<void> {
+    this.stop();
+    const my = this.token;
+    let url: string | null = null;
+    try {
+      onStatus("Asking Gemini proxy…");
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (opts.proxyToken) headers.Authorization = `Bearer ${opts.proxyToken}`;
+      const res = await fetch(`${proxyBase(opts.proxyUrl)}/api/speak`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          text: plan.text,
+          emotion: plan.emotion,
+          geminiDirective: plan.geminiDirective,
+          voiceName: opts.voiceName ?? "Kore",
+        }),
+      });
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          detail = ((await res.json()) as { error?: string }).error ?? detail;
+        } catch {
+          /* keep status */
+        }
+        throw new Error(detail);
+      }
+      const blob = await res.blob();
+      if (my !== this.token) return;
+      url = URL.createObjectURL(blob);
+      const objectUrl = url;
+      onStatus(`Gemini voice (${opts.voiceName ?? "Kore"}) playing…`);
+      await new Promise<void>((resolve) => {
+        const a = new Audio(objectUrl);
+        this.audio = a;
+        a.volume = plan.profile.prosody.volume;
+        a.onended = () => resolve();
+        a.onerror = () => resolve();
+        a.onpause = () => resolve(); // stop() pauses the element
+        a.play().catch(() => resolve());
+      });
+      if (my === this.token) onStatus("Done.");
+    } catch (e) {
+      onStatus(`Gemini proxy failed (${e instanceof Error ? e.message : String(e)}).`);
+    } finally {
+      if (url) URL.revokeObjectURL(url);
     }
   }
 }

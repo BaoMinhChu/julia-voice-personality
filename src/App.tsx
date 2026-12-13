@@ -2,13 +2,16 @@ import { useMemo, useRef, useState } from "react";
 import {
   EMOTION_IDS,
   EMOTIONS,
+  GEMINI_VOICES,
   JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   JuliaSynthesizer,
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
+  checkGeminiProxyHealth,
   type AntennaSignal,
   type EmotionId,
+  type GeminiVoiceName,
   type MouthSignal,
 } from "./engine";
 
@@ -62,6 +65,21 @@ function Egg({ antenna, mouth }: { antenna: AntennaSignal; mouth: MouthSignal })
   );
 }
 
+const GEMINI_VOICE_LABELS: Record<GeminiVoiceName, string> = {
+  Kore: "Kore — firm / poised",
+  Sulafat: "Sulafat — warm",
+  Aoede: "Aoede — breezy",
+  Leda: "Leda — bright",
+};
+
+type ProxyState = "unknown" | "ready" | "no-key" | "offline";
+const PROXY_PILL: Record<ProxyState, string> = {
+  unknown: "Not checked",
+  ready: "Ready (key set)",
+  "no-key": "Reachable (key missing)",
+  offline: "Offline",
+};
+
 type Tab = "azure" | "gemini" | "telemetry";
 
 export default function App() {
@@ -72,6 +90,11 @@ export default function App() {
   const [status, setStatus] = useState("Ready. Instant mode needs no download.");
   const [kokoroReady, setKokoroReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Proxy settings live in React memory only. The token is never written to localStorage.
+  const [proxyUrl, setProxyUrl] = useState("http://127.0.0.1:8787");
+  const [proxyToken, setProxyToken] = useState("");
+  const [geminiVoice, setGeminiVoice] = useState<GeminiVoiceName>("Kore");
+  const [proxyState, setProxyState] = useState<ProxyState>("unknown");
 
   const plan = useMemo(() => buildSpeechPlan(text, override === "auto" ? undefined : override), [text, override]);
   const telemetryJson = JSON.stringify(
@@ -147,6 +170,57 @@ export default function App() {
           <small className="hint">Antenna: {plan.antennaSignal.mode} · Mouth: {plan.mouthSignal.shape}</small>
           <pre className="badge">{telemetryJson}</pre>
         </aside>
+      </section>
+
+      <section className="card proxy">
+        <h2>Gemini Voice (Server Proxy)</h2>
+        <div className="grid2">
+          <label className="field">
+            Proxy URL
+            <input type="url" value={proxyUrl} onChange={(e) => { setProxyUrl(e.target.value); setProxyState("unknown"); }} spellCheck={false} />
+          </label>
+          <label className="field">
+            Proxy Token (optional)
+            <input type="password" value={proxyToken} onChange={(e) => setProxyToken(e.target.value)} autoComplete="off" spellCheck={false} />
+          </label>
+          <label className="field">
+            Gemini Voice
+            <select value={geminiVoice} onChange={(e) => setGeminiVoice(e.target.value as GeminiVoiceName)}>
+              {GEMINI_VOICES.map((v) => <option key={v} value={v}>{GEMINI_VOICE_LABELS[v]}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="row">
+          <button
+            className="btn"
+            onClick={async () => {
+              setStatus("Checking proxy…");
+              try {
+                const h = await checkGeminiProxyHealth(proxyUrl);
+                setProxyState(h.keyConfigured ? "ready" : "no-key");
+                setStatus(h.keyConfigured ? "Proxy ready." : "Proxy reachable, but GEMINI_API_KEY is not set on the server.");
+              } catch {
+                setProxyState("offline");
+                setStatus("Proxy offline or blocked (check URL, CORS allowlist, and that the proxy is running).");
+              }
+            }}
+          >
+            Check Proxy
+          </button>
+          <span className={`pill ${proxyState}`} aria-live="polite">{PROXY_PILL[proxyState]}</span>
+          <button
+            className="btn primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await synth.speakViaGeminiProxy(plan, { proxyUrl, proxyToken: proxyToken || undefined, voiceName: geminiVoice }, setStatus);
+              setBusy(false);
+            }}
+          >
+            Speak (Gemini Proxy)
+          </button>
+        </div>
+        <p className="security">The Gemini key lives server-side only (Miu's cloud or a local proxy), never in GitHub Pages, the repo, or this browser.</p>
       </section>
 
       <section className="card">
