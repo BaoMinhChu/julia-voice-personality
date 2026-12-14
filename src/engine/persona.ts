@@ -140,6 +140,9 @@ export function auditVoiceText(text: string): VoiceAuditResult {
   return { score, verdict, issues, suggestions };
 }
 
+/** Friendly alias: the Anti-Siri naturalness audit shown in the UI. */
+export const auditNaturalness = auditVoiceText;
+
 export interface TtsEngineBenchmark {
   id: string;
   name: string;

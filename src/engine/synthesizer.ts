@@ -40,6 +40,8 @@ export interface FailSafeOptions {
   simulateFailure?: FailSafeCode;
   fetchImpl?: typeof fetch;
   onStatus?: StatusFn;
+  onAudioLevel?: AudioLevelFn;
+  onSpeakingChange?: SpeakingChangeFn;
 }
 
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -64,6 +66,158 @@ export async function checkGeminiProxyHealth(proxyUrl: string): Promise<GeminiPr
   return (await res.json()) as GeminiProxyHealth;
 }
 export type StatusFn = (message: string) => void;
+
+/** Live speech energy, 0..1, called every animation frame while audio plays; always ends with 0. */
+export type AudioLevelFn = (level: number) => void;
+/** true when speech starts, false when it ends or is stopped. */
+export type SpeakingChangeFn = (speaking: boolean) => void;
+
+export interface ReactiveOptions {
+  onAudioLevel?: AudioLevelFn;
+  onSpeakingChange?: SpeakingChangeFn;
+}
+
+const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+
+/** Gentle time-based speech envelope (0..1), used when no real audio analyser is available. Pure. */
+export function speechEnvelope(tSec: number): number {
+  const syllable = 0.5 + 0.5 * Math.sin(tSec * Math.PI * 2 * 4.1);
+  const phrase = 0.5 + 0.5 * Math.sin(tSec * Math.PI * 2 * 0.7 + 1.2);
+  const flutter = 0.5 + 0.5 * Math.sin(tSec * Math.PI * 2 * 7.3 + 0.4);
+  return clamp01(0.12 + 0.5 * syllable * (0.55 + 0.45 * phrase) + 0.18 * flutter * syllable);
+}
+
+function scheduleFrame(fn: () => void): () => void {
+  if (typeof requestAnimationFrame === "function") {
+    const id = requestAnimationFrame(fn);
+    return () => cancelAnimationFrame(id);
+  }
+  const id = setTimeout(fn, 33);
+  return () => clearTimeout(id);
+}
+
+const hasReactive = (r?: ReactiveOptions): r is ReactiveOptions => !!r && (!!r.onAudioLevel || !!r.onSpeakingChange);
+
+/**
+ * Reports a 0..1 level for a playing <audio> element. Tries AudioContext + MediaElementSource + Analyser
+ * (fftSize 256, normalised RMS); if that is unavailable (jsdom, fake audio) it falls back to speechEnvelope.
+ * Returns an idempotent stop function that resets the level to 0 and speaking to false.
+ */
+function startAudioMeter(audio: unknown, r?: ReactiveOptions): () => void {
+  if (!hasReactive(r)) return () => {};
+  let ctx: AudioContext | null = null;
+  let source: MediaElementAudioSourceNode | null = null;
+  let analyser: AnalyserNode | null = null;
+  try {
+    const g = globalThis as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+    const Ctx = g.AudioContext ?? g.webkitAudioContext;
+    if (Ctx) {
+      ctx = new Ctx();
+      source = ctx.createMediaElementSource(audio as HTMLMediaElement);
+      try {
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        analyser.connect(ctx.destination);
+      } catch {
+        analyser = null;
+        try {
+          source.connect(ctx.destination); // keep the audio audible even without metering
+        } catch {
+          /* ignore */
+        }
+      }
+      void ctx.resume?.().catch(() => {});
+    }
+  } catch {
+    analyser = null;
+    try {
+      void ctx?.close?.().catch(() => {});
+    } catch {
+      /* ignore */
+    }
+    ctx = null;
+  }
+  const buf = analyser ? new Uint8Array(analyser.fftSize) : null;
+  const t0 = Date.now();
+  let smooth = 0;
+  let stopped = false;
+  let cancel: () => void = () => {};
+  const tick = () => {
+    if (stopped) return;
+    let target: number;
+    if (analyser && buf) {
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const x = (buf[i] - 128) / 128;
+        sum += x * x;
+      }
+      target = clamp01(Math.sqrt(sum / buf.length) * 3.2);
+    } else {
+      target = speechEnvelope((Date.now() - t0) / 1000);
+    }
+    smooth += (target - smooth) * 0.55;
+    r.onAudioLevel?.(clamp01(smooth));
+    cancel = scheduleFrame(tick);
+  };
+  r.onSpeakingChange?.(true);
+  tick();
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    cancel();
+    try {
+      source?.disconnect();
+      analyser?.disconnect();
+      void ctx?.close?.().catch(() => {});
+    } catch {
+      /* ignore */
+    }
+    r.onAudioLevel?.(0);
+    r.onSpeakingChange?.(false);
+  };
+}
+
+interface SpeechMeter {
+  bump(): void;
+  setActive(active: boolean): void;
+  stop(): void;
+}
+
+/** Procedural syllable envelope (~30fps) for Web Speech, which exposes no audio stream. Word boundaries bump it. */
+function startSpeechMeter(r?: ReactiveOptions): SpeechMeter {
+  if (!hasReactive(r)) return { bump() {}, setActive() {}, stop() {} };
+  let active = false;
+  let boost = 0;
+  let smooth = 0;
+  let stopped = false;
+  const t0 = Date.now();
+  const id = setInterval(() => {
+    const t = (Date.now() - t0) / 1000;
+    const syl = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 4.3) * (0.7 + 0.3 * Math.sin(t * Math.PI * 2 * 1.1));
+    const target = active ? clamp01(0.16 + 0.42 * syl * (0.45 + 0.55 * boost) + 0.4 * boost) : 0;
+    smooth += (target - smooth) * 0.5;
+    boost *= 0.9;
+    r.onAudioLevel?.(clamp01(smooth));
+  }, 33);
+  r.onSpeakingChange?.(true);
+  return {
+    bump() {
+      boost = 1;
+    },
+    setActive(a) {
+      active = a;
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(id);
+      r.onAudioLevel?.(0);
+      r.onSpeakingChange?.(false);
+    },
+  };
+}
 
 const KOKORO_CDN = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
 const KOKORO_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
@@ -125,8 +279,14 @@ export class JuliaSynthesizer {
     return this.kokoro !== null;
   }
 
+  /** Ends the live level meter of whatever is currently speaking (idempotent). */
+  private endReactive: (() => void) | null = null;
+
   stop(): void {
     this.token++;
+    const end = this.endReactive;
+    this.endReactive = null;
+    end?.();
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     if (this.audio) {
       this.audio.pause();
@@ -138,7 +298,7 @@ export class JuliaSynthesizer {
     return new Promise((r) => setTimeout(r, my === this.token ? ms : 0));
   }
 
-  async speakInstant(plan: SpeechPlan, onStatus: StatusFn = () => {}): Promise<void> {
+  async speakInstant(plan: SpeechPlan, onStatus: StatusFn = () => {}, reactive?: ReactiveOptions): Promise<void> {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       onStatus("Web Speech API is not available in this browser.");
       return;
@@ -146,25 +306,40 @@ export class JuliaSynthesizer {
     this.stop();
     const my = this.token;
     const voices = await loadVoices();
+    if (my !== this.token) return;
     const voice = pickBestVoice(voices);
     const p = plan.profile.prosody;
     onStatus(`Instant voice: ${voice?.name ?? "browser default"}`);
-    for (let i = 0; i < plan.beats.length; i++) {
-      if (my !== this.token) return;
-      await new Promise<void>((resolve) => {
-        const u = new SpeechSynthesisUtterance(plan.beats[i]);
-        if (voice) u.voice = voice;
-        u.lang = voice?.lang ?? "en-US";
-        u.rate = p.rate;
-        u.pitch = p.pitch;
-        u.volume = p.volume;
-        u.onend = () => resolve();
-        u.onerror = () => resolve();
-        window.speechSynthesis.speak(u);
-      });
-      if (i < plan.beats.length - 1) await this.wait(p.pauseMs, my);
+    const meter = startSpeechMeter(reactive);
+    this.endReactive = meter.stop;
+    try {
+      for (let i = 0; i < plan.beats.length; i++) {
+        if (my !== this.token) return;
+        await new Promise<void>((resolve) => {
+          const u = new SpeechSynthesisUtterance(plan.beats[i]);
+          if (voice) u.voice = voice;
+          u.lang = voice?.lang ?? "en-US";
+          u.rate = p.rate;
+          u.pitch = p.pitch;
+          u.volume = p.volume;
+          u.onboundary = () => meter.bump();
+          u.onend = () => {
+            meter.setActive(false);
+            resolve();
+          };
+          u.onerror = () => {
+            meter.setActive(false);
+            resolve();
+          };
+          meter.setActive(true);
+          window.speechSynthesis.speak(u);
+        });
+        if (i < plan.beats.length - 1) await this.wait(p.pauseMs, my);
+      }
+      if (my === this.token) onStatus("Done.");
+    } finally {
+      meter.stop();
     }
-    if (my === this.token) onStatus("Done.");
   }
 
   /** Opt-in only: call from an explicit user click. */
@@ -198,7 +373,7 @@ export class JuliaSynthesizer {
     }
   }
 
-  async speakKokoro(plan: SpeechPlan, onStatus: StatusFn = () => {}): Promise<void> {
+  async speakKokoro(plan: SpeechPlan, onStatus: StatusFn = () => {}, reactive?: ReactiveOptions): Promise<void> {
     if (!this.kokoro) {
       onStatus("Kokoro is not loaded yet. Click \"Load Kokoro-82M Neural (Free In-Browser)\" first.");
       return;
@@ -213,14 +388,22 @@ export class JuliaSynthesizer {
         const audio = await this.kokoro.generate(plan.beats[i], { voice, speed });
         if (my !== this.token) return;
         const url = URL.createObjectURL(audio.toBlob());
-        await new Promise<void>((resolve) => {
-          const a = new Audio(url);
-          this.audio = a;
-          a.volume = plan.profile.prosody.volume;
-          a.onended = () => resolve();
-          a.onerror = () => resolve();
-          a.play().catch(() => resolve());
-        });
+        let stopMeter: () => void = () => {};
+        try {
+          await new Promise<void>((resolve) => {
+            const a = new Audio(url);
+            this.audio = a;
+            a.volume = plan.profile.prosody.volume;
+            a.onended = () => resolve();
+            a.onerror = () => resolve();
+            a.onpause = () => resolve(); // stop() pauses the element
+            stopMeter = startAudioMeter(a, reactive);
+            this.endReactive = stopMeter;
+            a.play().catch(() => resolve());
+          });
+        } finally {
+          stopMeter();
+        }
         URL.revokeObjectURL(url);
         if (i < plan.beats.length - 1) await this.wait(plan.profile.prosody.pauseMs, my);
       }
@@ -253,7 +436,7 @@ export class JuliaSynthesizer {
     const onStatus = opts.onStatus ?? (() => {});
     const fallback = async (code: string, reason: string, cooldownRemainingSec?: number): Promise<SpeakResult> => {
       onStatus(`Fail-safe: Gemini unavailable (${reason}). Using browser TTS.`);
-      await this.speakInstant(plan, onStatus);
+      await this.speakInstant(plan, onStatus, { onAudioLevel: opts.onAudioLevel, onSpeakingChange: opts.onSpeakingChange });
       const r: SpeakResult = { engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: code, fallbackReason: reason };
       if (cooldownRemainingSec !== undefined) r.cooldownRemainingSec = cooldownRemainingSec;
       return r;
@@ -328,19 +511,26 @@ export class JuliaSynthesizer {
       url = URL.createObjectURL(blob);
       const objectUrl = url;
       onStatus(`Gemini voice (${modelUsed ?? "proxy"}, ${opts.voiceName ?? "Kore"}): speaking...`);
-      await new Promise<void>((resolve, reject) => {
-        try {
-          const a = new Audio(objectUrl);
-          this.audio = a;
-          a.volume = plan.profile.prosody.volume;
-          a.onended = () => resolve();
-          a.onerror = () => reject(new ProxyFailure("Audio could not be decoded or played", "playback_error"));
-          a.onpause = () => resolve(); // stop() pauses the element
-          a.play().catch((e: unknown) => reject(new ProxyFailure(e instanceof Error ? e.message : "Playback blocked", "playback_error")));
-        } catch (e) {
-          reject(new ProxyFailure(e instanceof Error ? e.message : String(e), "playback_error"));
-        }
-      });
+      let stopMeter: () => void = () => {};
+      try {
+        await new Promise<void>((resolve, reject) => {
+          try {
+            const a = new Audio(objectUrl);
+            this.audio = a;
+            a.volume = plan.profile.prosody.volume;
+            a.onended = () => resolve();
+            a.onerror = () => reject(new ProxyFailure("Audio could not be decoded or played", "playback_error"));
+            a.onpause = () => resolve(); // stop() pauses the element
+            stopMeter = startAudioMeter(a, { onAudioLevel: opts.onAudioLevel, onSpeakingChange: opts.onSpeakingChange });
+            this.endReactive = stopMeter;
+            a.play().catch((e: unknown) => reject(new ProxyFailure(e instanceof Error ? e.message : "Playback blocked", "playback_error")));
+          } catch (e) {
+            reject(new ProxyFailure(e instanceof Error ? e.message : String(e), "playback_error"));
+          }
+        });
+      } finally {
+        stopMeter();
+      }
       if (my === this.token) onStatus("Done.");
       return geminiResult();
     } catch (e) {
@@ -357,7 +547,7 @@ export class JuliaSynthesizer {
   /** Speak via the server-side Gemini proxy. Call from an explicit user click. */
   async speakViaGeminiProxy(
     plan: SpeechPlan,
-    opts: { proxyUrl: string; proxyToken?: string; voiceName?: GeminiVoiceName },
+    opts: { proxyUrl: string; proxyToken?: string; voiceName?: GeminiVoiceName; onAudioLevel?: AudioLevelFn; onSpeakingChange?: SpeakingChangeFn },
     onStatus: StatusFn = () => {},
   ): Promise<void> {
     this.stop();
@@ -391,15 +581,22 @@ export class JuliaSynthesizer {
       url = URL.createObjectURL(blob);
       const objectUrl = url;
       onStatus(`Gemini voice (${opts.voiceName ?? "Kore"}) playing…`);
-      await new Promise<void>((resolve) => {
-        const a = new Audio(objectUrl);
-        this.audio = a;
-        a.volume = plan.profile.prosody.volume;
-        a.onended = () => resolve();
-        a.onerror = () => resolve();
-        a.onpause = () => resolve(); // stop() pauses the element
-        a.play().catch(() => resolve());
-      });
+      let stopMeter: () => void = () => {};
+      try {
+        await new Promise<void>((resolve) => {
+          const a = new Audio(objectUrl);
+          this.audio = a;
+          a.volume = plan.profile.prosody.volume;
+          a.onended = () => resolve();
+          a.onerror = () => resolve();
+          a.onpause = () => resolve(); // stop() pauses the element
+          stopMeter = startAudioMeter(a, { onAudioLevel: opts.onAudioLevel, onSpeakingChange: opts.onSpeakingChange });
+          this.endReactive = stopMeter;
+          a.play().catch(() => resolve());
+        });
+      } finally {
+        stopMeter();
+      }
       if (my === this.token) onStatus("Done.");
     } catch (e) {
       onStatus(`Gemini proxy failed (${e instanceof Error ? e.message : String(e)}).`);

@@ -1,0 +1,114 @@
+/** In-character Personality Test responder: 70% Secretary Julia / 30% Rose. Real facts only; nothing is invented. */
+import { classifyEmotion } from "./classifier";
+import type { EmotionId } from "./emotions";
+
+export interface PersonalityPrompt {
+  id: string;
+  label: string;
+  userText: string;
+  expectedEmotion: EmotionId;
+}
+
+/** Six one-tap prompts for the pitch. Personal only: no work terms, no invented facts. */
+export const PERSONALITY_TEST_PROMPTS: PersonalityPrompt[] = [
+  { id: "celebrate", label: "Celebrate a win", userText: "I finally shipped the egg animation!", expectedEmotion: "celebrating" },
+  { id: "tease", label: "Tease Siri", userText: "Be honest, are you better than Siri? Go on, roast her a little.", expectedEmotion: "amused" },
+  { id: "alert", label: "Raise an alarm", userText: "Urgent: my build is broken and I need you to stop me before I push.", expectedEmotion: "alert" },
+  { id: "plan", label: "Ask for the plan", userText: "What's the plan, and what should be my top priority next?", expectedEmotion: "composed" },
+  { id: "warm", label: "Check in", userText: "Morning Julia, I'm a bit tired today. Thanks for being here.", expectedEmotion: "warm" },
+  { id: "worry", label: "Share a worry", userText: "I'm worried I'll slip past my deadline and I feel stuck.", expectedEmotion: "concerned" },
+];
+
+export interface JuliaReply {
+  userText: string;
+  replyText: string;
+  emotion: EmotionId;
+  matchedCue: string;
+  personalityNote: string;
+}
+
+interface CueGroup {
+  emotion: EmotionId;
+  re: RegExp;
+}
+
+// Checked in this order: the first group with a hit wins.
+const CUE_GROUPS: CueGroup[] = [
+  { emotion: "celebrating", re: /\b(shipped|ship it|launched|nailed it|we won|a win|passed|well done|great job|proud|praise|success(ful)?|finished|done it)\b/i },
+  { emotion: "amused", re: /\b(siri|alexa|tease|teasing|sass|sassy|funny|joke|roast|banter)\b/i },
+  { emotion: "alert", re: /\b(broken|breaks?|error|errors|stop|urgent|risk|risky|blockers?|emergency)\b/i },
+  { emotion: "concerned", re: /\b(deadline|slip|slipping|worried|worry|stuck|late|behind|anxious)\b/i },
+  { emotion: "warm", re: /\b(tired|rough|breather|stress(ed)?|hello|hi|hey|morning|evening|thanks|thank you|exhausted)\b/i },
+  { emotion: "composed", re: /\b(plan|status|priorit(y|ies)|next|focus|agenda|order)\b/i },
+];
+
+const NOTES: Record<EmotionId, string> = {
+  celebrating: "Rose gets a short victory lap, then Secretary Julia closes the loop.",
+  amused: "Rose's dry tease leads; Secretary Julia keeps it to one clean line.",
+  alert: "Sass is off. Problem first, then the order of action.",
+  concerned: "Lower and slower. Honest about the worry, no spin.",
+  warm: "Secretary Julia steps back a little; a light Rose tease inside the care.",
+  composed: "Pure Secretary Julia: answer first, in order, nothing made up.",
+  focused: "Crisp and ordered; decision-ready.",
+};
+
+// Two or more variants per emotion; picked by a stable hash of the user's text.
+const REPLIES: Record<EmotionId, string[]> = {
+  celebrating: [
+    "That's a clean win, Sir, and you earned it. Yes, I'm pleased; no, I won't make it a habit.",
+    "Shipped is a lovely word. Take the victory lap, then we tidy up the loose ends.",
+  ],
+  amused: [
+    "Siri takes orders; I take notes, and a little liberty. Bold of you to ask, Sir, but yes, I'm better.",
+    "Dry wit is my thirty percent; the other seventy keeps everything in order. Naturally, I'm still on your side.",
+  ],
+  alert: [
+    "Understood, Sir: pause first, then we look at what's actually broken. Nothing goes out until it's clean.",
+    "Noted, problem first. Stop what's risky now, and we fix it in order after.",
+  ],
+  concerned: [
+    "That's a fair worry, Sir, and I won't dress it up. Name the one thing blocking you and we take it first.",
+    "I hear you; being stuck is information, not failure. Pick the smallest next step and we start there.",
+  ],
+  warm: [
+    "Good to hear you, Sir. Take a proper breath; I'll keep the order of things, and your thanks are noted.",
+    "You sound like you need a breather. Take five, and I'll hold the thread until you're back.",
+  ],
+  composed: [
+    "Plain version, Sir: do the one thing that matters most first, and the rest queues behind it. I don't have a live task list here, so tell me the item.",
+    "Answer first: pick one priority and say it out loud. I'll keep everything else in order behind it.",
+  ],
+  focused: [
+    "Two things settle this, Sir: what you want done, and what comes first. Tell me both and I'll order the rest.",
+    "Crisp version: choose the next step, then the one after. I'll keep the list tidy.",
+  ],
+};
+
+function hashText(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function respondAsJulia(userText: string): JuliaReply {
+  const text = (userText ?? "").trim();
+  let emotion: EmotionId;
+  let matchedCue: string;
+
+  const hit = CUE_GROUPS.map((g) => ({ g, m: text.match(g.re) })).find((x) => x.m);
+  if (hit && hit.m) {
+    emotion = hit.g.emotion;
+    matchedCue = hit.m[0].toLowerCase();
+  } else {
+    const c = classifyEmotion(text);
+    emotion = c.emotion;
+    matchedCue = c.matchedSignals[0] ?? "no strong cue";
+  }
+
+  const variants = REPLIES[emotion];
+  const replyText = text ? variants[hashText(text) % variants.length] : "I'm listening, Sir. Say it however it comes out.";
+  return { userText: text, replyText, emotion, matchedCue, personalityNote: NOTES[emotion] };
+}

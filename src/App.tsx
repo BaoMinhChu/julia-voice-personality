@@ -9,16 +9,54 @@ import {
   JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   JuliaSynthesizer,
+  PERSONALITY_TEST_PROMPTS,
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
   checkGeminiProxyHealth,
+  respondAsJulia,
   type AntennaSignal,
+  type EggRigPhase,
   type EmotionId,
   type GeminiVoiceName,
+  type JuliaReply,
   type LatencyProfileId,
   type MouthSignal,
   type SpeakResult,
 } from "./engine";
+import { AnimatedEggRig, type EggEngine } from "./components/AnimatedEggRig";
+
+/** Minimal shape of the browser SpeechRecognition API (not in lib.dom). */
+interface SpeechRecLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type SpeechRecCtor = new () => SpeechRecLike;
+function getRecognitionCtor(): SpeechRecCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: SpeechRecCtor; webkitSpeechRecognition?: SpeechRecCtor };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+type VoiceRoute = "gemini" | "instant";
+const ENGINE_NOTE: Record<EggEngine, string> = {
+  none: "waiting to speak…",
+  gemini: "real Gemini audio",
+  "fail-safe": "Browser TTS Fail-Safe (Gemini was unavailable)",
+  instant: "Instant browser voice",
+};
+const DEMO_LATENCY_LABELS: Record<LatencyProfileId, string> = {
+  fast: "Fast",
+  medium: "Medium Pre-dip",
+  delayed: "Delayed Slow Wag",
+};
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -147,6 +185,198 @@ export default function App() {
     return () => clearTimeout(t);
   }, [plan.emotion, latencyProfile, resampleKey]);
 
+  // ---- Live Demo & Personality Test ----
+  const [demoText, setDemoText] = useState("");
+  const [demoEmotion, setDemoEmotion] = useState<EmotionId>("composed");
+  const [demoPhase, setDemoPhase] = useState<EggRigPhase>("idle");
+  const [demoPhaseMs, setDemoPhaseMs] = useState<number | undefined>(undefined);
+  const [speechLevel, setSpeechLevel] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [demoReply, setDemoReply] = useState<{ reply: JuliaReply; engine: EggEngine } | null>(null);
+  const [routeChoice, setRouteChoice] = useState<VoiceRoute | null>(null);
+  const route: VoiceRoute = routeChoice ?? (proxyState === "ready" ? "gemini" : "instant");
+  const [listening, setListening] = useState(false);
+  const runRef = useRef(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const micCleanup = useRef<(() => void) | null>(null);
+  const recRef = useRef<SpeechRecLike | null>(null);
+  const micSupported = useMemo(() => getRecognitionCtor() !== null, []);
+
+  const endMic = () => {
+    recRef.current?.abort();
+    recRef.current = null;
+    micCleanup.current?.();
+    micCleanup.current = null;
+    setMicLevel(0);
+    setListening(false);
+  };
+
+  useEffect(
+    () => () => {
+      runRef.current++;
+      synth.stop();
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+      recRef.current?.abort();
+      micCleanup.current?.();
+    },
+    [synth],
+  );
+
+  const runDemo = async (input: string) => {
+    const clean = input.trim();
+    if (!clean) return;
+    const run = ++runRef.current; // a newer line interrupts everything older
+    const live = () => run === runRef.current;
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    endMic();
+    synth.stop();
+
+    const reply = respondAsJulia(clean);
+    const speechPlan = buildSpeechPlan(reply.replyText, reply.emotion, { latencyProfile });
+    const delay = speechPlan.latencySignal.sampledDelayMs;
+    const chosen = route;
+    let engine: EggEngine = chosen === "gemini" ? "gemini" : "instant";
+
+    setDemoText("");
+    setDemoEmotion(reply.emotion);
+    setSpeechLevel(0);
+    setDemoReply({ reply, engine: "none" });
+    setDemoPhaseMs(delay);
+    setDemoPhase(latencyProfile === "medium" ? "pre-dip" : "latency-hold");
+    await sleep(delay);
+    if (!live()) return;
+
+    setDemoPhaseMs(undefined);
+    setDemoPhase("speaking");
+    setDemoReply({ reply, engine });
+    const reactive = {
+      onAudioLevel: (l: number) => {
+        if (live()) setSpeechLevel(l);
+      },
+      onSpeakingChange: (s: boolean) => {
+        if (live() && !s) setSpeechLevel(0);
+      },
+    };
+    if (chosen === "gemini") {
+      const r = await synth.speakWithFailSafe(speechPlan, {
+        proxyUrl,
+        proxyToken: proxyToken || undefined,
+        voiceName: geminiVoice,
+        onStatus: setStatus,
+        ...reactive,
+      });
+      engine = r.engineUsed === "gemini" ? "gemini" : "fail-safe";
+    } else {
+      await synth.speakInstant(speechPlan, setStatus, reactive);
+    }
+    if (!live()) return;
+
+    setDemoReply({ reply, engine });
+    setSpeechLevel(0);
+    setDemoPhaseMs(500);
+    setDemoPhase("settling");
+    settleTimer.current = setTimeout(() => {
+      if (live()) {
+        setDemoPhaseMs(undefined);
+        setDemoPhase("idle");
+      }
+    }, 500);
+  };
+
+  const stopDemo = () => {
+    runRef.current++;
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    endMic();
+    synth.stop();
+    setSpeechLevel(0);
+    setDemoPhaseMs(undefined);
+    setDemoPhase("idle");
+  };
+
+  const toggleMic = async () => {
+    const Rec = getRecognitionCtor();
+    if (!Rec) {
+      setStatus("Mic unavailable: this browser has no speech recognition. Type instead.");
+      return;
+    }
+    if (listening) {
+      endMic();
+      setDemoPhase("idle");
+      return;
+    }
+    runRef.current++;
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    synth.stop();
+    setSpeechLevel(0);
+    setDemoPhaseMs(undefined);
+    setDemoPhase("listening");
+    setListening(true);
+
+    // Local-only level meter: the mic stream feeds an AnalyserNode and is never recorded or uploaded.
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let raf = 0;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      let smooth = 0;
+      const tick = () => {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const x = (buf[i] - 128) / 128;
+          sum += x * x;
+        }
+        smooth += (Math.min(1, Math.sqrt(sum / buf.length) * 4) - smooth) * 0.5;
+        setMicLevel(smooth);
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch {
+      setStatus("Mic level meter unavailable (permission or device); speech recognition may still work.");
+    }
+    micCleanup.current = () => {
+      cancelAnimationFrame(raf);
+      stream?.getTracks().forEach((t) => t.stop());
+      void ctx?.close().catch(() => {});
+    };
+
+    const rec = new Rec();
+    recRef.current = rec;
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      const heard = e.results[0]?.[0]?.transcript?.trim();
+      recRef.current = null;
+      if (heard) void runDemo(heard);
+      else {
+        endMic();
+        setDemoPhase("idle");
+      }
+    };
+    const finish = () => {
+      if (recRef.current === rec) {
+        endMic();
+        setDemoPhase("idle");
+      }
+    };
+    rec.onerror = finish;
+    rec.onend = finish;
+    try {
+      rec.start();
+    } catch {
+      finish();
+    }
+  };
+
+  const eggVoiceLevel = demoPhase === "listening" ? micLevel : speechLevel;
+  const demoEngine: EggEngine = demoReply?.engine ?? "none";
+
   const telemetryJson = JSON.stringify(
     { blend: plan.blend, antenna: plan.expressionSignal.antenna, mouth: plan.expressionSignal.mouth, latency: plan.expressionSignal.latency },
     null,
@@ -163,6 +393,105 @@ export default function App() {
           {JULIA_PERSONA.blend.secretaryJuliaPct}% Secretary Julia · {JULIA_PERSONA.blend.rosePct}% Rose · Single Cohesive Voice (Modes Later)
         </p>
       </header>
+
+      <section className="card hero" aria-labelledby="demo-title">
+        <div className="hero-left">
+          <h2 id="demo-title">Live Demo &amp; Personality Test</h2>
+          <form
+            className="say-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runDemo(demoText);
+            }}
+          >
+            <input
+              type="text"
+              value={demoText}
+              onChange={(e) => setDemoText(e.target.value)}
+              placeholder="Say something to the egg"
+              aria-label="Say something to the egg"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button type="submit" className="btn primary" disabled={!demoText.trim()}>
+              Talk to Julia
+            </button>
+            <button
+              type="button"
+              className={`btn mic ${listening ? "on" : ""} ${micSupported ? "" : "unsupported"}`}
+              aria-pressed={listening}
+              aria-disabled={!micSupported}
+              title={micSupported ? "Speak instead of typing (browser speech recognition; this page uploads no audio)" : "Mic unavailable in this browser"}
+              onClick={() => void toggleMic()}
+            >
+              {micSupported ? (listening ? "Listening… (stop)" : "Mic (Talk)") : "Mic unavailable"}
+            </button>
+            <button type="button" className="btn ghost" onClick={stopDemo}>
+              Stop
+            </button>
+          </form>
+
+          <span className="latency-title">Personality Test: one tap</span>
+          <div className="chips" role="group" aria-label="Personality Test prompts">
+            {PERSONALITY_TEST_PROMPTS.map((p) => (
+              <button key={p.id} type="button" className="chip prompt" title={p.userText} onClick={() => void runDemo(p.userText)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="demo-controls">
+            <div role="group" aria-label="Voice route">
+              <span className="latency-title">Voice route</span>
+              <div className="chips">
+                <button type="button" className={`chip ${route === "gemini" ? "on" : ""}`} aria-pressed={route === "gemini"} onClick={() => setRouteChoice("gemini")}>
+                  Gemini Proxy + Auto Fail-Safe
+                </button>
+                <button type="button" className={`chip ${route === "instant" ? "on" : ""}`} aria-pressed={route === "instant"} onClick={() => setRouteChoice("instant")}>
+                  Instant Browser Voice
+                </button>
+              </div>
+            </div>
+            <div role="group" aria-label="Latency profile">
+              <span className="latency-title">Antenna latency</span>
+              <div className="chips">
+                {LATENCY_PROFILE_IDS.map((id) => (
+                  <button key={id} type="button" className={`chip ${latencyProfile === id ? "on" : ""}`} aria-pressed={latencyProfile === id} onClick={() => setLatencyProfile(id)}>
+                    {DEMO_LATENCY_LABELS[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="bubble" aria-live="polite" data-testid="julia-reply">
+            {demoReply ? (
+              <>
+                <p className="you">You: {demoReply.reply.userText}</p>
+                <p className="julia"><b>Julia:</b> {demoReply.reply.replyText}</p>
+                <p className="meta">
+                  Emotion: <b>{demoReply.reply.emotion}</b> · cue “{demoReply.reply.matchedCue}” · {demoReply.reply.personalityNote}
+                </p>
+                <p className="meta">Voice: {ENGINE_NOTE[demoReply.engine]}</p>
+              </>
+            ) : (
+              <p className="meta">Type a line or tap a Personality Test chip. Julia answers in her own voice, and the egg reacts live.</p>
+            )}
+          </div>
+        </div>
+        <div className="hero-right">
+          <AnimatedEggRig
+            emotion={demoEmotion}
+            antenna={EMOTIONS[demoEmotion].antennaSignal}
+            mouth={EMOTIONS[demoEmotion].mouthSignal}
+            latencyProfile={latencyProfile}
+            phase={demoPhase}
+            voiceLevel={eggVoiceLevel}
+            phaseDurationMs={demoPhaseMs}
+            engine={demoEngine}
+          />
+        </div>
+      </section>
 
       <section className="card tester">
         <div className="col">
