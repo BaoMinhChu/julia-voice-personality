@@ -12,6 +12,8 @@ export interface GeminiProxyHealth {
   keyConfigured: boolean;
   authRequired: boolean;
   model: string;
+  fallbackModel?: string | null;
+  uptimeSec?: number;
   defaultVoice: string;
   voices: string[];
   limits?: { maxRpm: number; maxRpd: number; usedToday: number };
@@ -26,6 +28,8 @@ export interface SpeakResult {
   fallbackCode?: string;
   fallbackReason?: string;
   cooldownRemainingSec?: number;
+  /** Gemini model that produced the audio (from the proxy's X-Voice-Model header). */
+  modelUsed?: string;
 }
 
 export interface FailSafeOptions {
@@ -308,16 +312,22 @@ export class JuliaSynthesizer {
         }
         throw new ProxyFailure(reason, code, res.status, retry);
       }
+      const modelUsed = res.headers.get("x-voice-model") ?? undefined;
+      const geminiResult = (): SpeakResult => {
+        const r: SpeakResult = { engineUsed: "gemini", fallbackTriggered: false };
+        if (modelUsed) r.modelUsed = modelUsed;
+        return r;
+      };
       let blob: Blob;
       try {
         blob = await res.blob();
       } catch (e) {
         throw new ProxyFailure(e instanceof Error ? e.message : String(e), ctrl.signal.aborted ? "timeout" : "network_error");
       }
-      if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+      if (my !== this.token) return geminiResult();
       url = URL.createObjectURL(blob);
       const objectUrl = url;
-      onStatus(`Gemini voice (${opts.voiceName ?? "Kore"}) playing…`);
+      onStatus(`Gemini voice (${modelUsed ?? "proxy"}, ${opts.voiceName ?? "Kore"}): speaking...`);
       await new Promise<void>((resolve, reject) => {
         try {
           const a = new Audio(objectUrl);
@@ -332,7 +342,7 @@ export class JuliaSynthesizer {
         }
       });
       if (my === this.token) onStatus("Done.");
-      return { engineUsed: "gemini", fallbackTriggered: false };
+      return geminiResult();
     } catch (e) {
       const f = e instanceof ProxyFailure ? e : new ProxyFailure(e instanceof Error ? e.message : String(e), "network_error");
       if (f.httpStatus === 429) this.startCooldown(f.code, f.retryAfterSec ?? DEFAULT_COOLDOWN_SEC);

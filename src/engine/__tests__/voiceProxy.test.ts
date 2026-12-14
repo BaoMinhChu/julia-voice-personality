@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JuliaSynthesizer, buildSpeechPlan } from "..";
 import { createVoiceProxyServer, pcm16ToWav, redactSecret, type VoiceProxyOptions } from "../../../server/voice-proxy.mjs";
+import { verifyProxy } from "../../../server/verify-proxy.mjs";
 
 const KEY = "AIzaSyFAKEKEYFORTESTING0123456789abcd";
 const ascii = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.slice(from, to));
@@ -201,6 +202,146 @@ describe("fail-safe proxy errors", () => {
     const res = await post(base, { text: "Hi" });
     expect(res.status).toBe(429);
     expect(await res.json()).toMatchObject({ code: "daily_cap_reached", fallback: "browser_tts", retryAfterSec: 3600 });
+  });
+});
+
+describe("voice proxy fallback model + audio headers", () => {
+  const seq = (replies: Array<{ status: number; body?: unknown }>, calls: Call[]) => {
+    let i = 0;
+    const fetchImpl: NonNullable<VoiceProxyOptions["fetchImpl"]> = async (url, init) => {
+      calls.push({ url, init });
+      const r = replies[Math.min(i++, replies.length - 1)];
+      return { ok: r.status < 400, status: r.status, text: async () => JSON.stringify(r.body ?? {}) };
+    };
+    return fetchImpl;
+  };
+
+  it("200 exposes X-Voice-Model, X-Audio-Sample-Rate and Access-Control-Expose-Headers", async () => {
+    const base = await start({ apiKey: KEY, fetchImpl: mockFetch({ body: okBody }) });
+    const res = await post(base, { text: "Hi" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-voice-model")).toBe("gemini-3.8-flash-tts");
+    expect(res.headers.get("x-audio-sample-rate")).toBe("24000");
+    expect(res.headers.get("access-control-expose-headers")).toContain("X-Voice-Model");
+  });
+
+  it("404 on primary retries ONCE with the fallback, counted as one rate-limit hit", async () => {
+    const calls: Call[] = [];
+    const base = await start({ apiKey: KEY, maxRpm: 1, fetchImpl: seq([{ status: 404 }, { status: 200, body: okBody }], calls) });
+    const res = await post(base, { text: "Hi" });
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toContain("gemini-3.8-flash-tts:");
+    expect(calls[1].url).toContain("gemini-3.8-flash-lite-tts:");
+    expect(res.headers.get("x-voice-model")).toBe("gemini-3.8-flash-lite-tts");
+  });
+
+  it.each([429, 500, 503])("never retries on %i", async (status) => {
+    const calls: Call[] = [];
+    const base = await start({ apiKey: KEY, fetchImpl: seq([{ status }], calls) });
+    const res = await post(base, { text: "Hi" });
+    expect(res.status).toBe(status === 429 ? 429 : 502);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("fallbackModel \"\" disables the retry; a 404 from the fallback is not retried again", async () => {
+    const c1: Call[] = [];
+    const b1 = await start({ apiKey: KEY, fallbackModel: "", fetchImpl: seq([{ status: 404 }], c1) });
+    expect((await post(b1, { text: "Hi" })).status).toBe(502);
+    expect(c1).toHaveLength(1);
+    const c2: Call[] = [];
+    const b2 = await start({ apiKey: KEY, fetchImpl: seq([{ status: 404 }], c2) });
+    expect((await post(b2, { text: "Hi" })).status).toBe(502);
+    expect(c2).toHaveLength(2);
+  });
+});
+
+describe("verifyProxy", () => {
+  it("passes health + CORS without --speak, reports uptimeSec, skips auth gate when not required", async () => {
+    const base = await start({ apiKey: KEY, fetchImpl: mockFetch({ body: okBody }) });
+    const r = await verifyProxy({ proxyUrl: `${base}///` });
+    expect(r.ok).toBe(true);
+    expect(r.proxyUrl).toBe(base);
+    expect(r.corsOk).toBe(true);
+    expect(r.authGateOk).toBeNull();
+    expect(r.speakProof).toBeNull();
+    expect(r.health).toMatchObject({ status: 200, ok: true, keyConfigured: true, authRequired: false, model: "gemini-3.8-flash-tts" });
+    expect(r.health.uptimeSec).toBeGreaterThanOrEqual(0);
+    expect(r.errors).toEqual([]);
+  });
+
+  it("checks the 401 auth gate and --speak returns a valid WAV proof without leaking secrets", async () => {
+    const token = "s3cret-token";
+    const base = await start({ apiKey: KEY, proxyToken: token, fetchImpl: mockFetch({ body: okBody }) });
+    const r = await verifyProxy({ proxyUrl: base, proxyToken: token, speak: true });
+    expect(r.ok).toBe(true);
+    expect(r.authGateOk).toBe(true);
+    expect(r.speakProof).toMatchObject({
+      status: 200, ok: true, validWavHeader: true, wavBytes: 44 + pcm.length,
+      modelUsed: "gemini-3.8-flash-tts", sampleRate: 24000,
+    });
+    expect(r.speakProof?.contentType).toContain("audio/wav");
+    expect(r.speakProof?.elapsedMs).toBeGreaterThanOrEqual(0);
+    const dump = JSON.stringify(r);
+    expect(dump).not.toContain(token);
+    expect(dump).not.toContain(KEY);
+  });
+
+  it("fails when the token is wrong or the origin is not allowed; error text is redacted", async () => {
+    const token = "s3cret-token";
+    const base = await start({ apiKey: KEY, proxyToken: token, fetchImpl: mockFetch({ body: okBody }) });
+    const bad = await verifyProxy({ proxyUrl: base, proxyToken: "wrong", speak: true });
+    expect(bad.ok).toBe(false);
+    expect(bad.speakProof).toMatchObject({ ok: false, status: 401 });
+    const origin = await verifyProxy({ proxyUrl: base, origin: "https://evil.example" });
+    expect(origin.ok).toBe(false);
+    expect(origin.corsOk).toBe(false);
+
+    const leaky = vi.fn(async () => { throw new Error(`connect failed with ${token}`); });
+    const r = await verifyProxy({ proxyUrl: "http://127.0.0.1:1", proxyToken: token, speak: true, fetchImpl: leaky as unknown as typeof fetch });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain(token);
+    expect(JSON.stringify(r)).toContain("[REDACTED]");
+  });
+
+  it("flags an auth gate that does not enforce 401", async () => {
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/health")) return Response.json({ ok: true, authRequired: true });
+      if (init?.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "https://baominhchu.github.io" } });
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await verifyProxy({ proxyUrl: "http://example.invalid", fetchImpl });
+    expect(r.authGateOk).toBe(false);
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("SpeakResult.modelUsed", () => {
+  it("is captured from the X-Voice-Model response header and shown in the status line", async () => {
+    const synth = new JuliaSynthesizer();
+    class FakeAudio {
+      volume = 1;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onpause: (() => void) | null = null;
+      play() { queueMicrotask(() => this.onended?.()); return Promise.resolve(); }
+      pause() {}
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fake");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { "Content-Type": "audio/wav", "X-Voice-Model": "gemini-3.8-flash-lite-tts" },
+    }));
+    const statuses: string[] = [];
+    const r = await synth.speakWithFailSafe(buildSpeechPlan("Good morning, Sir."), {
+      proxyUrl: "http://127.0.0.1:8787", fetchImpl, onStatus: (m) => statuses.push(m),
+    });
+    expect(r).toEqual({ engineUsed: "gemini", fallbackTriggered: false, modelUsed: "gemini-3.8-flash-lite-tts" });
+    expect(statuses.some((s) => s.includes("Gemini voice (gemini-3.8-flash-lite-tts, Kore): speaking..."))).toBe(true);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });
 

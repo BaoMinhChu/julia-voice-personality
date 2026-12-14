@@ -9,6 +9,7 @@ export const ALLOWED_VOICES = ["Kore", "Sulafat", "Aoede", "Leda"];
 export const DEFAULT_VOICE = "Kore";
 // gemini-2.5-flash-preview-tts is scheduled for shutdown on 2026-12-18.
 const DEFAULT_MODEL = "gemini-3.8-flash-tts";
+const DEFAULT_FALLBACK_MODEL = "gemini-3.8-flash-lite-tts";
 const DEFAULT_ORIGINS = [
   "https://baominhchu.github.io",
   "http://localhost:5173",
@@ -98,6 +99,8 @@ export function createVoiceProxyServer(options = {}) {
   const apiKey = options.apiKey ?? env.GEMINI_API_KEY ?? "";
   const proxyToken = options.proxyToken ?? env.VOICE_PROXY_TOKEN ?? "";
   const model = options.model ?? env.GEMINI_TTS_MODEL ?? DEFAULT_MODEL;
+  // Set to "" to disable the 404 fallback.
+  const fallbackModel = String(options.fallbackModel ?? env.GEMINI_TTS_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL).trim();
   const extraOrigins = (options.allowedOrigins ?? (env.ALLOWED_ORIGINS ?? "").split(","))
     .map((s) => String(s).trim())
     .filter(Boolean);
@@ -106,6 +109,7 @@ export function createVoiceProxyServer(options = {}) {
   const maxRpm = Number(options.maxRpm ?? env.VOICE_PROXY_MAX_RPM ?? 3);
   const maxRpd = Number(options.maxRpd ?? env.VOICE_PROXY_MAX_RPD ?? 40);
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const startedAt = Date.now();
   const hits = []; // timestamps within the last 24h (oldest first)
 
   function prune(now) {
@@ -164,22 +168,31 @@ export function createVoiceProxyServer(options = {}) {
     const prompt = directive?.trim()
       ? `${directive.trim()}\n\nSay the following exactly as written, in that style:\n${text}`
       : text;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-    let upstream;
-    try {
-      upstream = await fetchImpl(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-          },
-        }),
-      });
-    } catch (e) {
-      throw new HttpError(502, `Upstream request failed: ${redactSecret(e?.message, apiKey)}`, "upstream_error");
+    const payload = JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+      },
+    });
+    const callModel = async (m) => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`;
+      try {
+        return await fetchImpl(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: payload,
+        });
+      } catch (e) {
+        throw new HttpError(502, `Upstream request failed: ${redactSecret(e?.message, apiKey)}`, "upstream_error");
+      }
+    };
+    let usedModel = model;
+    let upstream = await callModel(model);
+    // Retry ONCE on 404 only (model not found); never on 429 or 5xx. Not counted as a second rate-limit hit.
+    if (upstream.status === 404 && fallbackModel && fallbackModel !== model) {
+      usedModel = fallbackModel;
+      upstream = await callModel(fallbackModel);
     }
     const raw = await upstream.text();
     if (!upstream.ok) {
@@ -202,7 +215,14 @@ export function createVoiceProxyServer(options = {}) {
     const mime = String(part.inlineData.mimeType ?? "");
     const rate = Number(/rate=(\d+)/i.exec(mime)?.[1]) || 24000;
     const wav = pcm16ToWav(Buffer.from(part.inlineData.data, "base64"), rate);
-    send(res, 200, wav, { ...cors, "Content-Type": "audio/wav", "Content-Length": wav.length });
+    send(res, 200, wav, {
+      ...cors,
+      "Content-Type": "audio/wav",
+      "Content-Length": wav.length,
+      "X-Voice-Model": usedModel,
+      "X-Audio-Sample-Rate": String(rate),
+      "Access-Control-Expose-Headers": "X-Voice-Model, X-Audio-Sample-Rate",
+    });
   }
 
   return http.createServer(async (req, res) => {
@@ -231,9 +251,11 @@ export function createVoiceProxyServer(options = {}) {
           keyConfigured: Boolean(apiKey),
           authRequired: Boolean(proxyToken),
           model,
+          fallbackModel: fallbackModel || null,
           defaultVoice: DEFAULT_VOICE,
           voices: ALLOWED_VOICES,
           limits: { maxRpm, maxRpd, usedToday: usedToday() },
+          uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
         }, cors);
       } else if (req.method === "POST" && path === "/api/speak") {
         await speak(req, res, cors);
@@ -261,4 +283,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       `voice-proxy listening host=${host} port=${port} model=${model} keyConfigured=${Boolean(process.env.GEMINI_API_KEY)} authRequired=${Boolean(process.env.VOICE_PROXY_TOKEN)}`,
     );
   });
+  for (const sig of ["SIGTERM", "SIGINT"]) {
+    process.on(sig, () => server.close(() => process.exit(0)));
+  }
 }

@@ -6,6 +6,8 @@ export interface VoiceProxyOptions {
   apiKey?: string;
   proxyToken?: string;
   model?: string;
+  /** Retried once on HTTP 404 from the primary model. "" disables. Default gemini-3.8-flash-lite-tts. */
+  fallbackModel?: string;
   allowedOrigins?: string[];
   maxRpm?: number;
   maxRpd?: number;

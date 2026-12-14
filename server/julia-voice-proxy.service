@@ -1,0 +1,23 @@
+[Unit]
+Description=Julia Gemini TTS voice proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=node
+# /etc/julia-voice-proxy.env (chmod 600, owner root) holds GEMINI_API_KEY, VOICE_PROXY_TOKEN, ALLOWED_ORIGINS.
+EnvironmentFile=/etc/julia-voice-proxy.env
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+WorkingDirectory=/opt/julia-voice-proxy
+ExecStart=/usr/bin/node /opt/julia-voice-proxy/server/voice-proxy.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

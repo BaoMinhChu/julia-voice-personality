@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "proxy": "node server/voice-proxy.mjs"
+    "proxy": "node server/voice-proxy.mjs",
+    "verify:proxy": "node server/verify-proxy.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
