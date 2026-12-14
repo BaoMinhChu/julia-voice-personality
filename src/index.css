@@ -5,6 +5,7 @@ body { margin:0; background: radial-gradient(1200px 600px at 70% -10%, #241d18, 
 h1 { font-weight:600; letter-spacing:.01em; margin:0; font-size:1.8rem; } h1 span { color: var(--accent); font-weight:400; }
 header p { color: var(--mute); margin:.3rem 0 0; }
 h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.14em; color: var(--accent); margin:0 0 14px; font-weight:600; }
+.persona-badge.boundary-badge { margin-left:8px; }
 .persona-badge { display:inline-block; margin:10px 0 0; padding:4px 14px; border:1px solid var(--accent); border-radius:999px; color:var(--accent); font-size:.8rem; letter-spacing:.04em; background:#1d1916; }
 .egg-card .hint { font-size:.75rem; }
 .mouth,.mouth-open { transition: d .4s cubic-bezier(.2,.8,.2,1), stroke .4s; }

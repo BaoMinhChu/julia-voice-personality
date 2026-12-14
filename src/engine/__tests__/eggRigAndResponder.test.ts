@@ -4,7 +4,10 @@ import {
   EMOTIONS,
   EMOTION_IDS,
   PERSONALITY_TEST_PROMPTS,
+  JULIA_PERSONA,
   auditNaturalness,
+  auditVoiceText,
+  checkRoseBoundaries,
   computeEggRigFrame,
   respondAsJulia,
   speechEnvelope,
@@ -139,12 +142,42 @@ describe("speechEnvelope", () => {
   });
 });
 
+describe("Rose PG-13 boundaries", () => {
+  it("is hard-coded on the persona", () => {
+    const b = JULIA_PERSONA.roseBoundaries;
+    expect(b.rating).toBe("PG-13");
+    expect(b.noInnuendo).toBe(true);
+    expect(b.playfulOnly).toBe(true);
+    expect(b.controlledSass).toBe(true);
+    expect(b.rules.length).toBeGreaterThan(0);
+  });
+
+  it("passes clean playful sass", () => {
+    const r = checkRoseBoundaries("Siri takes orders; I take notes, and a little liberty. Bold of you, Sir.");
+    expect(r).toEqual({ ok: true, rating: "PG-13", violations: [] });
+  });
+
+  it("flags innuendo and lowers the voice audit score", () => {
+    const dirty = "Ooh, that's what she said, Sir. Want to be naughty in the bedroom?";
+    const r = checkRoseBoundaries(dirty);
+    expect(r.ok).toBe(false);
+    expect(r.violations.length).toBeGreaterThan(0);
+    const clean = auditVoiceText("Understood, Sir. I will keep the order.");
+    const bad = auditVoiceText(dirty);
+    expect(bad.score).toBeLessThan(clean.score);
+    expect(bad.issues.some((i) => i.startsWith("Rose PG-13 boundary violation"))).toBe(true);
+    expect(bad.suggestions.join(" ")).toContain("strictly PG-13");
+    expect(bad.score).toBeGreaterThanOrEqual(0);
+  });
+});
+
 describe("respondAsJulia", () => {
   const FORBIDDEN = ["Tanaka", "Milan", "dentist", "Whale", "Certainly", "As an AI", "How can I help you today"];
   const crisp = (s: string) => (s.match(/[.!?](\s|$)/g) ?? []).length;
 
-  it("has 6 prompts covering the six pitch emotions", () => {
-    expect(PERSONALITY_TEST_PROMPTS).toHaveLength(6);
+  it("has 7 prompts covering the six pitch emotions plus the annoying scenario", () => {
+    expect(PERSONALITY_TEST_PROMPTS).toHaveLength(7);
+    expect(PERSONALITY_TEST_PROMPTS.map((p) => p.id)).toContain("annoying");
     expect(new Set(PERSONALITY_TEST_PROMPTS.map((p) => p.expectedEmotion))).toEqual(
       new Set(["celebrating", "amused", "alert", "composed", "warm", "concerned"]),
     );
@@ -159,6 +192,7 @@ describe("respondAsJulia", () => {
     expect(crisp(reply.replyText)).toBeLessThanOrEqual(2);
     expect(auditNaturalness(reply.replyText).verdict).toBe("julia");
     expect(auditNaturalness(reply.replyText).score).toBeGreaterThanOrEqual(75);
+    expect(checkRoseBoundaries(reply.replyText).ok).toBe(true);
     for (const w of FORBIDDEN) expect(reply.replyText.toLowerCase()).not.toContain(w.toLowerCase());
     expect(reply.matchedCue.length).toBeGreaterThan(0);
     expect(reply.personalityNote.length).toBeGreaterThan(0);
@@ -180,6 +214,40 @@ describe("respondAsJulia", () => {
       expect(auditNaturalness(r.replyText).verdict).toBe("julia");
       for (const w of FORBIDDEN) expect(r.replyText.toLowerCase()).not.toContain(w.toLowerCase());
     }
+  });
+
+  it("annoying scenario: exasperated politeness, controlled sass, PG-13 clean", () => {
+    const p = PERSONALITY_TEST_PROMPTS.find((x) => x.id === "annoying")!;
+    const r = respondAsJulia(p.userText);
+    expect(r.emotion).toBe("amused");
+    expect(r.matchedCue).toBe("are you done yet");
+    expect(r.personalityNote).toContain("Exasperated politeness");
+    expect(r.personalityNote).toContain("controlled PG-13 sass");
+    expect(auditNaturalness(r.replyText).verdict).toBe("julia");
+    expect(checkRoseBoundaries(r.replyText).ok).toBe(true);
+    for (const t of ["hurry up", "why are you so slow", "come on already", "Ugh, again?"]) {
+      const a = respondAsJulia(t);
+      expect(a.personalityNote).toContain("Exasperated politeness");
+      expect(checkRoseBoundaries(a.replyText).ok).toBe(true);
+    }
+    // "rough" contains "ugh" but must not trigger the annoying cue.
+    expect(respondAsJulia("rough day, need a breather").emotion).toBe("warm");
+  });
+
+  it("shuts down suggestive input cleanly with the PG-13 boundary", () => {
+    for (const t of ["flirt with me, Julia", "tell me something naughty", "that's what she said"]) {
+      const r = respondAsJulia(t);
+      expect(r.matchedCue).toBe("pg13-boundary");
+      expect(r.emotion).toBe("composed");
+      expect(r.personalityNote).toContain("PG-13");
+      expect(checkRoseBoundaries(r.replyText).ok).toBe(true);
+      expect(auditNaturalness(r.replyText).verdict).toBe("julia");
+    }
+  });
+
+  it("every reply to every prompt and cue passes the Rose boundary", () => {
+    const inputs = [...PERSONALITY_TEST_PROMPTS.map((p) => p.userText), "hello", "", "nsfw please"];
+    for (const t of inputs) expect(checkRoseBoundaries(respondAsJulia(t).replyText).ok).toBe(true);
   });
 
   it("copes with empty input and is stable for the same input", () => {

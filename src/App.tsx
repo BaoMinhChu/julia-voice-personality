@@ -392,6 +392,9 @@ export default function App() {
         <p className="persona-badge" title={JULIA_PERSONA.blend.summary}>
           {JULIA_PERSONA.blend.secretaryJuliaPct}% Secretary Julia · {JULIA_PERSONA.blend.rosePct}% Rose · Single Cohesive Voice (Modes Later)
         </p>
+        <p className="persona-badge boundary-badge" title={JULIA_PERSONA.roseBoundaries.summary}>
+          {JULIA_PERSONA.roseBoundaries.rating} Rose Boundary · Playful &amp; Controlled Sass · Zero Innuendo
+        </p>
       </header>
 
       <section className="card hero" aria-labelledby="demo-title">

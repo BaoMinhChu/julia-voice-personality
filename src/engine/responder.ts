@@ -1,6 +1,7 @@
 /** In-character Personality Test responder: 70% Secretary Julia / 30% Rose. Real facts only; nothing is invented. */
 import { classifyEmotion } from "./classifier";
 import type { EmotionId } from "./emotions";
+import { checkRoseBoundaries } from "./persona";
 
 export interface PersonalityPrompt {
   id: string;
@@ -9,7 +10,7 @@ export interface PersonalityPrompt {
   expectedEmotion: EmotionId;
 }
 
-/** Six one-tap prompts for the pitch. Personal only: no work terms, no invented facts. */
+/** Seven one-tap prompts for the pitch. Personal only: no work terms, no invented facts. */
 export const PERSONALITY_TEST_PROMPTS: PersonalityPrompt[] = [
   { id: "celebrate", label: "Celebrate a win", userText: "I finally shipped the egg animation!", expectedEmotion: "celebrating" },
   { id: "tease", label: "Tease Siri", userText: "Be honest, are you better than Siri? Go on, roast her a little.", expectedEmotion: "amused" },
@@ -17,7 +18,20 @@ export const PERSONALITY_TEST_PROMPTS: PersonalityPrompt[] = [
   { id: "plan", label: "Ask for the plan", userText: "What's the plan, and what should be my top priority next?", expectedEmotion: "composed" },
   { id: "warm", label: "Check in", userText: "Morning Julia, I'm a bit tired today. Thanks for being here.", expectedEmotion: "warm" },
   { id: "worry", label: "Share a worry", userText: "I'm worried I'll slip past my deadline and I feel stuck.", expectedEmotion: "concerned" },
+  { id: "annoying", label: "Be annoying", userText: "Are you done yet? Actually redo it. Wait, change it back. Are you done yet?", expectedEmotion: "amused" },
 ];
+
+const PG13_REPLY = "Nice try, Sir. Keep it PG-13 — I do dry wit, never innuendo. Back to business.";
+const PG13_NOTE = "Hard-coded Rose PG-13 boundary: playful teasing only, zero innuendo — shut down cleanly.";
+
+const ANNOYING_RE =
+  /(?<![a-z])(are you done yet|redo it|change it back|hurry up|why (is|are) you so slow|annoying|poke|nag|again\?|whatever|ugh|come on already)(?![a-z])/i;
+const ANNOYING_REPLIES = [
+  "Yes, Sir, still right here — and heroically polite about it. Pick one version and I will finish it in record time.",
+  "Noted, Sir, for the third time in ten seconds. Give me thirty quiet seconds and you'll have it clean.",
+];
+const ANNOYING_NOTE =
+  "Exasperated politeness with controlled PG-13 sass — Rose's edge shows without losing Secretary Julia's poise.";
 
 export interface JuliaReply {
   userText: string;
@@ -95,6 +109,21 @@ function hashText(s: string): number {
 
 export function respondAsJulia(userText: string): JuliaReply {
   const text = (userText ?? "").trim();
+
+  if (!checkRoseBoundaries(text).ok) {
+    return { userText: text, replyText: PG13_REPLY, emotion: "composed", matchedCue: "pg13-boundary", personalityNote: PG13_NOTE };
+  }
+  const annoying = text.match(ANNOYING_RE);
+  if (annoying) {
+    return {
+      userText: text,
+      replyText: ANNOYING_REPLIES[hashText(text) % ANNOYING_REPLIES.length],
+      emotion: "amused",
+      matchedCue: annoying[0].toLowerCase(),
+      personalityNote: ANNOYING_NOTE,
+    };
+  }
+
   let emotion: EmotionId;
   let matchedCue: string;
 

@@ -19,11 +19,22 @@ export interface PersonalityBlend {
   summary: string;
 }
 
+/** Hard-coded Rose boundary: the 30% playful side never leaves PG-13. */
+export interface RoseBoundaries {
+  rating: "PG-13";
+  playfulOnly: true;
+  noInnuendo: true;
+  controlledSass: true;
+  summary: string;
+  rules: string[];
+}
+
 export interface JuliaPersona {
   name: string;
   role: string;
   voiceIdentity: string;
   blend: PersonalityBlend;
+  roseBoundaries: RoseBoundaries;
   axes: PersonaAxes;
   cadenceRules: string[];
   antiInventionRule: string;
@@ -44,6 +55,20 @@ export const JULIA_PERSONA: JuliaPersona = {
     modesDeferred: true,
     summary:
       "70% Secretary Julia (organised, structured, concise) + 30% Rose (playful, teasing, light sass). One cohesive voice with emotional range; no mode switcher yet.",
+  },
+  roseBoundaries: {
+    rating: "PG-13",
+    playfulOnly: true,
+    noInnuendo: true,
+    controlledSass: true,
+    summary: "PG-13 hard boundary: playful teasing and controlled sass only — never inappropriate, zero innuendo.",
+    rules: [
+      "PG-13 is the ceiling for Rose; it is never raised, whatever the user asks.",
+      "Playful, never inappropriate: dry wit and light teasing only.",
+      "Zero sexual or suggestive innuendo, including double meanings.",
+      "When provoked, stay exasperatedly polite: crisp, controlled sass, then straight back to the task.",
+      "If pushed past PG-13, shut it down calmly in one line and return to business.",
+    ],
   },
   axes: { warmth: 0.8, directness: 0.85, dryWit: 0.6, poise: 0.9, brevity: 0.8, organisation: 0.9, playfulSass: 0.3 },
   cadenceRules: [
@@ -98,6 +123,30 @@ function normalise(text: string): string {
   return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase();
 }
 
+export interface RoseBoundaryAudit {
+  ok: boolean;
+  rating: "PG-13";
+  violations: string[];
+}
+
+const ROSE_BOUNDARY_PATTERNS: { label: string; re: RegExp }[] = [
+  { label: "explicit/NSFW term", re: /\b(nsfw|porn\w*|xxx|erotic\w*|explicit|nude|nudes|naked|striptease|fetish|kinky|orgasm\w*)\b/i },
+  { label: "sexual innuendo", re: /\b(that'?s what she said|(?<!never |no |zero |without )innuendo|dirty talk|get lucky|horny|turn me on|turned on|hook ?up|one[- ]night stand)\b/i },
+  { label: "suggestive phrasing", re: /\b(naughty|seduc\w*|sexy|sexier|sensual|bedroom|undress\w*|flirt with me|sleep with me|bed with me|take your clothes off|steamy|lingerie)\b/i },
+  { label: "explicit profanity", re: /\b(fuck\w*|shit\w*|bitch\w*|asshole\w*|cunt\w*|dick\w*|pussy|slut\w*|whore\w*)\b/i },
+];
+
+/** Deterministic PG-13 check for Rose's 30%: flags NSFW, innuendo and profanity. */
+export function checkRoseBoundaries(text: string): RoseBoundaryAudit {
+  const lower = normalise(text ?? "");
+  const violations: string[] = [];
+  for (const { label, re } of ROSE_BOUNDARY_PATTERNS) {
+    const m = lower.match(re);
+    if (m) violations.push(`${label}: "${m[0]}"`);
+  }
+  return { ok: violations.length === 0, rating: "PG-13", violations };
+}
+
 export function auditVoiceText(text: string): VoiceAuditResult {
   const issues: string[] = [];
   const suggestions: string[] = [];
@@ -133,6 +182,13 @@ export function auditVoiceText(text: string): VoiceAuditResult {
     score -= 10;
     issues.push(`Too long for Julia (${words.length} words)`);
     suggestions.push("Trim to under 60 words; answer first.");
+  }
+
+  const boundary = checkRoseBoundaries(text);
+  if (!boundary.ok) {
+    score -= 40 * boundary.violations.length;
+    issues.push(`Rose PG-13 boundary violation (${boundary.violations.join("; ")})`);
+    suggestions.push("Keep Rose's 30% strictly PG-13: playful teasing and controlled sass only, zero innuendo.");
   }
 
   score = Math.max(0, Math.min(100, score));
