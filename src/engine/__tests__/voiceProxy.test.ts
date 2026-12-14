@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { JuliaSynthesizer, buildSpeechPlan } from "..";
+import { DEFAULT_PROXY_URL, JuliaSynthesizer, buildSpeechPlan, resolveInitialProxyUrl, sanitizeProxyUrl } from "..";
 import { createVoiceProxyServer, pcm16ToWav, redactSecret, type VoiceProxyOptions } from "../../../server/voice-proxy.mjs";
 import { verifyProxy } from "../../../server/verify-proxy.mjs";
 
@@ -439,5 +439,44 @@ describe("JuliaSynthesizer.speakWithFailSafe", () => {
     expect(createUrl).toHaveBeenCalled();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+});
+
+
+describe("sanitizeProxyUrl & resolveInitialProxyUrl (cloud-first zero-secret URL wiring)", () => {
+  it("accepts HTTPS cloud URLs and strips trailing slashes", () => {
+    expect(sanitizeProxyUrl("https://voice.miu.example.com///")).toBe("https://voice.miu.example.com");
+    expect(sanitizeProxyUrl("https://voice.miu.example.com/proxy/")).toBe("https://voice.miu.example.com/proxy");
+  });
+
+  it("allows loopback HTTP for local backup only and rejects plain public HTTP", () => {
+    expect(sanitizeProxyUrl("http://127.0.0.1:8787/")).toBe("http://127.0.0.1:8787");
+    expect(sanitizeProxyUrl("http://localhost:8787")).toBe("http://localhost:8787");
+    expect(sanitizeProxyUrl("http://voice.miu.example.com")).toBeNull();
+    expect(sanitizeProxyUrl("javascript:alert(1)")).toBeNull();
+  });
+
+  it("rejects embedded credentials, query strings, or hashes in proxy URL", () => {
+    expect(sanitizeProxyUrl("https://user:pass@voice.miu.example.com")).toBeNull();
+    expect(sanitizeProxyUrl("https://voice.miu.example.com?key=AIzaFake")).toBeNull();
+    expect(sanitizeProxyUrl("https://voice.miu.example.com#token=abc")).toBeNull();
+  });
+
+  it("resolves ?proxy= with autoCheck=true and ignores any token/key query params", () => {
+    expect(resolveInitialProxyUrl("?proxy=https://voice.miu.example.com/&token=secret&key=AIzaFake")).toEqual({
+      proxyUrl: "https://voice.miu.example.com",
+      autoCheck: true,
+    });
+  });
+
+  it("falls back to envUrl then DEFAULT_PROXY_URL with autoCheck=false", () => {
+    expect(resolveInitialProxyUrl("", "https://voice.miu.example.com/")).toEqual({
+      proxyUrl: "https://voice.miu.example.com",
+      autoCheck: true,
+    });
+    expect(resolveInitialProxyUrl("?proxy=http://public-insecure.example.com", "")).toEqual({
+      proxyUrl: DEFAULT_PROXY_URL,
+      autoCheck: false,
+    });
   });
 });

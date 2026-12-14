@@ -58,6 +58,50 @@ class ProxyFailure extends Error {
   }
 }
 
+export const DEFAULT_PROXY_URL = "http://127.0.0.1:8787";
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/**
+ * Validate a proxy base URL.
+ * Allows HTTPS hosts (for Miu's cloud) or HTTP loopback (local dev only).
+ * Rejects embedded credentials, query strings, hashes, and plain HTTP on non-loopback hosts.
+ */
+export function sanitizeProxyUrl(raw: string | null | undefined): string | null {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) return null;
+  let u: URL;
+  try {
+    u = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (u.username || u.password || u.search || u.hash) return null;
+  const isHttps = u.protocol === "https:";
+  const isLoopbackHttp = u.protocol === "http:" && LOOPBACK_HOSTS.has(u.hostname.toLowerCase());
+  if (!isHttps && !isLoopbackHttp) return null;
+  const cleanPath = u.pathname.replace(/\/+$/, "");
+  return `${u.origin}${cleanPath}`;
+}
+
+/**
+ * Resolve the initial voice proxy URL from ?proxy= (URL query) or VITE_VOICE_PROXY_URL.
+ * Security: NEVER reads tokens, API keys, or secrets from URL query parameters.
+ */
+export function resolveInitialProxyUrl(
+  search?: string,
+  envUrl?: string,
+): { proxyUrl: string; autoCheck: boolean } {
+  if (search) {
+    const params = new URLSearchParams(search);
+    const fromQuery = sanitizeProxyUrl(params.get("proxy"));
+    if (fromQuery) return { proxyUrl: fromQuery, autoCheck: true };
+  }
+  const fromEnv = sanitizeProxyUrl(envUrl);
+  if (fromEnv) return { proxyUrl: fromEnv, autoCheck: true };
+  return { proxyUrl: DEFAULT_PROXY_URL, autoCheck: false };
+}
+
 const proxyBase = (proxyUrl: string) => proxyUrl.trim().replace(/\/+$/, "");
 
 export async function checkGeminiProxyHealth(proxyUrl: string): Promise<GeminiProxyHealth> {

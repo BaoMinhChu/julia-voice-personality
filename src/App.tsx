@@ -13,6 +13,7 @@ import {
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
   checkGeminiProxyHealth,
+  resolveInitialProxyUrl,
   respondAsJulia,
   type AntennaSignal,
   type EggRigPhase,
@@ -46,7 +47,7 @@ function getRecognitionCtor(): SpeechRecCtor | null {
 
 type VoiceRoute = "gemini" | "instant";
 const ENGINE_NOTE: Record<EggEngine, string> = {
-  none: "waiting to speak…",
+  none: "waiting to speakâ€¦",
   gemini: "real Gemini audio",
   "fail-safe": "Browser TTS Fail-Safe (Gemini was unavailable)",
   instant: "Instant browser voice",
@@ -110,10 +111,10 @@ function Egg({ antenna, mouth, delayMs, waitKey }: { antenna: AntennaSignal; mou
 }
 
 const GEMINI_VOICE_LABELS: Record<GeminiVoiceName, string> = {
-  Kore: "Kore — firm / poised",
-  Sulafat: "Sulafat — warm",
-  Aoede: "Aoede — breezy",
-  Leda: "Leda — bright",
+  Kore: "Kore â€” firm / poised",
+  Sulafat: "Sulafat â€” warm",
+  Aoede: "Aoede â€” breezy",
+  Leda: "Leda â€” bright",
 };
 
 type ProxyState = "unknown" | "ready" | "no-key" | "offline";
@@ -125,9 +126,9 @@ const PROXY_PILL: Record<ProxyState, string> = {
 };
 
 const LATENCY_LABELS: Record<LatencyProfileId, string> = {
-  fast: "Fast · 120–200ms",
-  medium: "Medium · 350–500ms · Pre-dip (Default)",
-  delayed: "Delayed · 800–1200ms · Still → Slow Wag",
+  fast: "Fast Â· 120â€“200ms",
+  medium: "Medium Â· 350â€“500ms Â· Pre-dip (Default)",
+  delayed: "Delayed Â· 800â€“1200ms Â· Still â†’ Slow Wag",
 };
 
 type Tab = "azure" | "gemini" | "telemetry";
@@ -140,13 +141,46 @@ export default function App() {
   const [status, setStatus] = useState("Ready. Instant mode needs no download.");
   const [kokoroReady, setKokoroReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Proxy settings live in React memory only. The token is never written to localStorage.
-  const [proxyUrl, setProxyUrl] = useState("http://127.0.0.1:8787");
+  // Proxy settings live in React memory only. Tokens/keys are never read from URLs or written to localStorage.
+  const initialProxy = useMemo(
+    () =>
+      resolveInitialProxyUrl(
+        typeof window !== "undefined" ? window.location.search : "",
+        (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_VOICE_PROXY_URL,
+      ),
+    [],
+  );
+  const [proxyUrl, setProxyUrl] = useState(initialProxy.proxyUrl);
   const [proxyToken, setProxyToken] = useState("");
   const [geminiVoice, setGeminiVoice] = useState<GeminiVoiceName>("Kore");
   const [proxyState, setProxyState] = useState<ProxyState>("unknown");
   const [failSafe, setFailSafe] = useState<SpeakResult | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+
+  // Auto-check cloud proxy health on load when ?proxy=https://... or VITE_VOICE_PROXY_URL is configured.
+  useEffect(() => {
+    if (!initialProxy.autoCheck) return;
+    let cancelled = false;
+    setStatus("Checking configured cloud proxyâ€¦");
+    checkGeminiProxyHealth(initialProxy.proxyUrl)
+      .then((h) => {
+        if (cancelled) return;
+        setProxyState(h.keyConfigured ? "ready" : "no-key");
+        setStatus(
+          h.keyConfigured
+            ? "Cloud proxy ready (Gemini primary Â· Browser TTS fail-safe armed)."
+            : "Cloud proxy reachable, but GEMINI_API_KEY is not set on the server (Browser TTS fail-safe armed).",
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setProxyState("offline");
+        setStatus("Cloud proxy offline â€” Browser TTS fail-safe stays armed.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialProxy]);
 
   useEffect(() => {
     if (!failSafe) return;
@@ -390,10 +424,10 @@ export default function App() {
         <h1>Julia <span>Voice &amp; Personality</span></h1>
         <p>Poised, warm, sharp. Zero spend, cloud-first, never a generic assistant.</p>
         <p className="persona-badge" title={JULIA_PERSONA.blend.summary}>
-          {JULIA_PERSONA.blend.secretaryJuliaPct}% Secretary Julia · {JULIA_PERSONA.blend.rosePct}% Rose · Single Cohesive Voice (Modes Later)
+          {JULIA_PERSONA.blend.secretaryJuliaPct}% Secretary Julia Â· {JULIA_PERSONA.blend.rosePct}% Rose Â· Single Cohesive Voice (Modes Later)
         </p>
         <p className="persona-badge boundary-badge" title={JULIA_PERSONA.roseBoundaries.summary}>
-          {JULIA_PERSONA.roseBoundaries.rating} Rose Boundary · Playful &amp; Controlled Sass · Zero Innuendo
+          {JULIA_PERSONA.roseBoundaries.rating} Rose Boundary Â· Playful &amp; Controlled Sass Â· Zero Innuendo Â· Egg = Julia&apos;s Chosen Form (Not Sir&apos;s Design)
         </p>
       </header>
 
@@ -427,7 +461,7 @@ export default function App() {
               title={micSupported ? "Speak instead of typing (browser speech recognition; this page uploads no audio)" : "Mic unavailable in this browser"}
               onClick={() => void toggleMic()}
             >
-              {micSupported ? (listening ? "Listening… (stop)" : "Mic (Talk)") : "Mic unavailable"}
+              {micSupported ? (listening ? "Listeningâ€¦ (stop)" : "Mic (Talk)") : "Mic unavailable"}
             </button>
             <button type="button" className="btn ghost" onClick={stopDemo}>
               Stop
@@ -473,7 +507,7 @@ export default function App() {
                 <p className="you">You: {demoReply.reply.userText}</p>
                 <p className="julia"><b>Julia:</b> {demoReply.reply.replyText}</p>
                 <p className="meta">
-                  Emotion: <b>{demoReply.reply.emotion}</b> · cue “{demoReply.reply.matchedCue}” · {demoReply.reply.personalityNote}
+                  Emotion: <b>{demoReply.reply.emotion}</b> Â· cue â€œ{demoReply.reply.matchedCue}â€ Â· {demoReply.reply.personalityNote}
                 </p>
                 <p className="meta">Voice: {ENGINE_NOTE[demoReply.engine]}</p>
               </>
@@ -542,9 +576,9 @@ export default function App() {
                   {LATENCY_LABELS[id]}
                 </button>
               ))}
-              <button className="btn small resample" onClick={() => setResampleKey((k) => k + 1)}>Re-sample (±20%)</button>
+              <button className="btn small resample" onClick={() => setResampleKey((k) => k + 1)}>Re-sample (Â±20%)</button>
             </div>
-            <span className="pill rules">never 0ms · ease-in · interruptible · ±20%</span>
+            <span className="pill rules">never 0ms Â· ease-in Â· interruptible Â· Â±20%</span>
           </div>
           <p className="status" aria-live="polite">{status}</p>
 
@@ -566,7 +600,7 @@ export default function App() {
           />
           <b>{plan.profile.label}</b>
           <small>{plan.profile.summary}</small>
-          <small className="hint">Antenna: {plan.antennaSignal.mode} · Mouth: {plan.mouthSignal.shape}</small>
+          <small className="hint">Antenna: {plan.antennaSignal.mode} Â· Mouth: {plan.mouthSignal.shape}</small>
           <small className="hint">Latency: {plan.latencySignal.sampledDelayMs}ms ({LATENCY_PROFILES[latencyProfile].behavior})</small>
           <pre className="badge">{telemetryJson}</pre>
         </aside>
@@ -594,7 +628,7 @@ export default function App() {
           <button
             className="btn"
             onClick={async () => {
-              setStatus("Checking proxy…");
+              setStatus("Checking proxyâ€¦");
               try {
                 const h = await checkGeminiProxyHealth(proxyUrl);
                 setProxyState(h.keyConfigured ? "ready" : "no-key");
@@ -630,8 +664,8 @@ export default function App() {
           {failSafe ? (
             <>
               <span>
-                <b>Fail-Safe Active → Browser TTS</b> ({failSafe.fallbackReason ?? failSafe.fallbackCode}
-                {cooldownSec > 0 ? ` · Gemini retry in ${cooldownSec}s` : ""})
+                <b>Fail-Safe Active â†’ Browser TTS</b> ({failSafe.fallbackReason ?? failSafe.fallbackCode}
+                {cooldownSec > 0 ? ` Â· Gemini retry in ${cooldownSec}s` : ""})
               </span>
               <button
                 className="btn small"
@@ -641,10 +675,10 @@ export default function App() {
               </button>
             </>
           ) : (
-            <span><b>Gemini Primary · Browser TTS Fail-Safe Armed</b></span>
+            <span><b>Gemini Primary Â· Browser TTS Fail-Safe Armed</b></span>
           )}
         </div>
-        <p className="security">Free tier: ServiceChat free tier, no billing linked → Google returns 429 on cap, so no hidden cost. Default model gemini-3.8-flash-tts; proxy guard 3 RPM / 40 RPD.</p>
+        <p className="security">Free tier: ServiceChat free tier, no billing linked â†’ Google returns 429 on cap, so no hidden cost. Default model gemini-3.8-flash-tts; proxy guard 3 RPM / 40 RPD.</p>
         <p className="security">The Gemini key lives server-side only (Miu's cloud or a local proxy), never in GitHub Pages, the repo, or this browser.</p>
       </section>
 

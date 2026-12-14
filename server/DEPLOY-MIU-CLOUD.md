@@ -79,3 +79,16 @@ skip the Gemini call (it costs one request against the free-tier limit of 3/min,
 - Always set `VOICE_PROXY_TOKEN` on a public host; the token is a speed bump, not a secret that survives in browser code.
 - Keep `/etc/julia-voice-proxy.env` at mode 600.
 - The server drains and exits cleanly on SIGTERM/SIGINT.
+
+## Live GitHub Pages wiring (zero typing, zero secrets in URL)
+
+Once Miu's HTTPS proxy passes `verify-proxy.mjs --speak`, open:
+
+```
+https://baominhchu.github.io/julia-voice-personality/?proxy=https://<miu-cloud-host>
+```
+
+- The page auto-checks `/health` on load and switches the Live Demo route to **Gemini Proxy + Auto Fail-Safe** when `keyConfigured: true`.
+- Enter `VOICE_PROXY_TOKEN` only in the password input field (never in the URL, chat, repo, or logs).
+- Browser TTS fail-safe remains armed automatically on any 429 / quota / network error; free-tier cap stays at `3 RPM / 40 RPD` with zero billing.
+- Note: The animated Egg rig is **Julia's chosen form** (not Sir's design).

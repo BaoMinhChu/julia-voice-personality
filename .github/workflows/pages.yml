@@ -31,6 +31,20 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Zero-secret bundle check
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+            const hits = [];
+            for (const f of walk("dist")) {
+              const s = fs.readFileSync(f, "utf8");
+              if (/AIza[0-9A-Za-z_-]{20,}/.test(s)) hits.push(f);
+            }
+            if (hits.length) { console.error("SECRET_PATTERN_IN_DIST", hits); process.exit(1); }
+            console.log("DIST_SECRET_SCAN=CLEAN");
+          '
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
