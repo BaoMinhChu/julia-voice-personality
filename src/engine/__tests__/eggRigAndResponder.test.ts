@@ -175,9 +175,9 @@ describe("respondAsJulia", () => {
   const FORBIDDEN = ["Tanaka", "Milan", "dentist", "Whale", "Certainly", "As an AI", "How can I help you today"];
   const crisp = (s: string) => (s.match(/[.!?](\s|$)/g) ?? []).length;
 
-  it("has 7 prompts covering the six pitch emotions plus the annoying scenario", () => {
+  it("has 7 prompts covering the six pitch emotions plus the professional-sarcasm scenario", () => {
     expect(PERSONALITY_TEST_PROMPTS).toHaveLength(7);
-    expect(PERSONALITY_TEST_PROMPTS.map((p) => p.id)).toContain("annoying");
+    expect(PERSONALITY_TEST_PROMPTS.map((p) => p.id)).toContain("professional-sarcasm");
     expect(new Set(PERSONALITY_TEST_PROMPTS.map((p) => p.expectedEmotion))).toEqual(
       new Set(["celebrating", "amused", "alert", "composed", "warm", "concerned"]),
     );
@@ -216,18 +216,21 @@ describe("respondAsJulia", () => {
     }
   });
 
-  it("annoying scenario: exasperated politeness, controlled sass, PG-13 clean", () => {
-    const p = PERSONALITY_TEST_PROMPTS.find((x) => x.id === "annoying")!;
+  it("professional-sarcasm scenario: balanced dry wit, PG-13 clean", () => {
+    const p = PERSONALITY_TEST_PROMPTS.find((x) => x.id === "professional-sarcasm")!;
+    expect(p.id).toBe("professional-sarcasm");
+    expect(p.label).toBe("Professional Sarcasm");
     const r = respondAsJulia(p.userText);
     expect(r.emotion).toBe("amused");
     expect(r.matchedCue).toBe("are you done yet");
-    expect(r.personalityNote).toContain("Exasperated politeness");
-    expect(r.personalityNote).toContain("controlled PG-13 sass");
+    expect(r.personalityNote).toContain("Professional Sarcasm");
+    expect(r.personalityNote).toContain("not too passive");
+    expect(r.personalityNote).toContain("not too snappy");
     expect(auditNaturalness(r.replyText).verdict).toBe("julia");
     expect(checkRoseBoundaries(r.replyText).ok).toBe(true);
     for (const t of ["hurry up", "why are you so slow", "come on already", "Ugh, again?"]) {
       const a = respondAsJulia(t);
-      expect(a.personalityNote).toContain("Exasperated politeness");
+      expect(a.personalityNote).toContain("Professional Sarcasm");
       expect(checkRoseBoundaries(a.replyText).ok).toBe(true);
     }
     // "rough" contains "ugh" but must not trigger the annoying cue.

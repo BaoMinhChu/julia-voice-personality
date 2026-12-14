@@ -18,7 +18,7 @@ export const PERSONALITY_TEST_PROMPTS: PersonalityPrompt[] = [
   { id: "plan", label: "Ask for the plan", userText: "What's the plan, and what should be my top priority next?", expectedEmotion: "composed" },
   { id: "warm", label: "Check in", userText: "Morning Julia, I'm a bit tired today. Thanks for being here.", expectedEmotion: "warm" },
   { id: "worry", label: "Share a worry", userText: "I'm worried I'll slip past my deadline and I feel stuck.", expectedEmotion: "concerned" },
-  { id: "annoying", label: "Be annoying", userText: "Are you done yet? Actually redo it. Wait, change it back. Are you done yet?", expectedEmotion: "amused" },
+  { id: "professional-sarcasm", label: "Professional Sarcasm", userText: "Are you done yet? Actually redo it. Wait, change it back. Are you done yet?", expectedEmotion: "amused" },
 ];
 
 const PG13_REPLY = "Nice try, Sir. Keep it PG-13 — I do dry wit, never innuendo. Back to business.";
@@ -26,12 +26,12 @@ const PG13_NOTE = "Hard-coded Rose PG-13 boundary: playful teasing only, zero in
 
 const ANNOYING_RE =
   /(?<![a-z])(are you done yet|redo it|change it back|hurry up|why (is|are) you so slow|annoying|poke|nag|again\?|whatever|ugh|come on already)(?![a-z])/i;
-const ANNOYING_REPLIES = [
-  "Yes, Sir, still right here — and heroically polite about it. Pick one version and I will finish it in record time.",
-  "Noted, Sir, for the third time in ten seconds. Give me thirty quiet seconds and you'll have it clean.",
+const PRO_SARCASM_REPLIES = [
+  "Right here, Sir — and my patience is holding better than the spec. Lock one version and I'll have it clean in a minute.",
+  "Duly noted, Sir — bold strategy changing directions mid-sentence. Pick the version you want and I'll finish it cleanly.",
 ];
-const ANNOYING_NOTE =
-  "Exasperated politeness with controlled PG-13 sass — Rose's edge shows without losing Secretary Julia's poise.";
+const PRO_SARCASM_NOTE =
+  "Professional Sarcasm (PG-13): balanced dry wit — not too passive, not too snappy, straight back to execution.";
 
 export interface JuliaReply {
   userText: string;
@@ -117,10 +117,10 @@ export function respondAsJulia(userText: string): JuliaReply {
   if (annoying) {
     return {
       userText: text,
-      replyText: ANNOYING_REPLIES[hashText(text) % ANNOYING_REPLIES.length],
+      replyText: PRO_SARCASM_REPLIES[hashText(text) % PRO_SARCASM_REPLIES.length],
       emotion: "amused",
       matchedCue: annoying[0].toLowerCase(),
-      personalityNote: ANNOYING_NOTE,
+      personalityNote: PRO_SARCASM_NOTE,
     };
   }
 
