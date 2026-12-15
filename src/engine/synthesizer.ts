@@ -5,6 +5,7 @@ import {
   WorkerAudioError,
   pcm16BytesToFloat32,
   requestJuliaWorker,
+  type AudioEnduranceSnapshot,
   type TokenMintResult,
   type VoiceLatencyMetrics,
   type WebSocketCtor,
@@ -282,10 +283,24 @@ function getAudioContextCtor(): (typeof AudioContext) | null {
   return g.AudioContext ?? g.webkitAudioContext ?? null;
 }
 
+interface PersistentAudioGraph {
+  ctx: AudioContext;
+  gain: GainNode;
+  analyser: AnalyserNode | null;
+}
+
+interface StreamEnduranceCallbacks {
+  onAudioLevel?: AudioLevelFn;
+  onSpeakingChange?: SpeakingChangeFn;
+  onFirstAudioPlay?: () => void;
+  onChunkScheduled?: (info: { underrun: boolean; oddByteCarried: boolean }) => void;
+  onActiveSourcesChange?: (count: number) => void;
+}
+
 /**
  * Gapless low-latency Web Audio PCM16 streaming player.
- * Plays chunk #1 within milliseconds of arrival (no waiting for turnComplete or WAV Blob decode)
- * while feeding an AnalyserNode for 60fps Egg Rig RMS lip-sync.
+ * Reuses a persistent O(1) GainNode -> AnalyserNode graph, preserves 16-bit sample alignment
+ * across odd-byte chunk splits (preventing static/garble), and releases AudioBuffers immediately on end.
  */
 class StreamingPcmPlayer {
   private readonly ctx: AudioContext;
@@ -294,6 +309,9 @@ class StreamingPcmPlayer {
   private readonly activeSources = new Set<AudioBufferSourceNode>();
   private readonly reactive?: ReactiveOptions;
   private readonly onFirstAudioPlay?: () => void;
+  private readonly onChunkScheduled?: StreamEnduranceCallbacks["onChunkScheduled"];
+  private readonly onActiveSourcesChange?: StreamEnduranceCallbacks["onActiveSourcesChange"];
+  private carryByte: number | null = null;
   private nextStartTime = 0;
   private started = false;
   private streamEnded = false;
@@ -302,39 +320,42 @@ class StreamingPcmPlayer {
   private resolveDone: (() => void) | null = null;
   private readonly donePromise: Promise<void>;
 
-  constructor(
-    ctx: AudioContext,
-    volume: number,
-    opts?: { onAudioLevel?: AudioLevelFn; onSpeakingChange?: SpeakingChangeFn; onFirstAudioPlay?: () => void },
-  ) {
-    this.ctx = ctx;
+  constructor(graph: PersistentAudioGraph, volume: number, opts?: StreamEnduranceCallbacks) {
+    this.ctx = graph.ctx;
+    this.gain = graph.gain;
+    this.analyser = graph.analyser;
+    this.gain.gain.value = clamp01(volume);
     this.reactive = opts && (opts.onAudioLevel || opts.onSpeakingChange) ? opts : undefined;
     this.onFirstAudioPlay = opts?.onFirstAudioPlay;
-    this.gain = ctx.createGain();
-    this.gain.gain.value = clamp01(volume);
-    let analyser: AnalyserNode | null = null;
-    try {
-      if (typeof ctx.createAnalyser === "function") {
-        analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        this.gain.connect(analyser);
-        analyser.connect(ctx.destination);
-      } else {
-        this.gain.connect(ctx.destination);
-      }
-    } catch {
-      analyser = null;
-      try { this.gain.connect(ctx.destination); } catch { /* ignore */ }
-    }
-    this.analyser = analyser;
+    this.onChunkScheduled = opts?.onChunkScheduled;
+    this.onActiveSourcesChange = opts?.onActiveSourcesChange;
     this.donePromise = new Promise<void>((resolve) => {
       this.resolveDone = resolve;
     });
   }
 
   enqueuePcm16(pcm: Uint8Array, sampleRate: number): void {
-    if (this.stopped) return;
-    const samples = pcm16BytesToFloat32(pcm);
+    if (this.stopped || pcm.byteLength === 0) return;
+
+    // Preserve 16-bit LE alignment across odd-byte WebSocket frame boundaries.
+    let aligned = pcm;
+    let oddByteCarried = false;
+    if (this.carryByte !== null) {
+      const merged = new Uint8Array(1 + pcm.byteLength);
+      merged[0] = this.carryByte;
+      merged.set(pcm, 1);
+      this.carryByte = null;
+      aligned = merged;
+      oddByteCarried = true;
+    }
+    if ((aligned.byteLength & 1) === 1) {
+      this.carryByte = aligned[aligned.byteLength - 1];
+      aligned = aligned.subarray(0, aligned.byteLength - 1);
+      oddByteCarried = true;
+    }
+    if (aligned.byteLength < 2) return;
+
+    const samples = pcm16BytesToFloat32(aligned);
     if (samples.length === 0) return;
     const buffer = this.ctx.createBuffer(1, samples.length, sampleRate);
     if (typeof buffer.copyToChannel === "function") {
@@ -346,6 +367,8 @@ class StreamingPcmPlayer {
     source.buffer = buffer;
     source.connect(this.gain);
 
+    const underrun = this.started && this.nextStartTime > 0 && this.ctx.currentTime > this.nextStartTime + 0.005;
+
     if (!this.started) {
       this.started = true;
       void this.ctx.resume?.().catch(() => {});
@@ -356,9 +379,15 @@ class StreamingPcmPlayer {
     const startAt = Math.max(this.ctx.currentTime + 0.01, this.nextStartTime);
     this.nextStartTime = startAt + buffer.duration;
     this.activeSources.add(source);
+    this.onActiveSourcesChange?.(this.activeSources.size);
+    this.onChunkScheduled?.({ underrun, oddByteCarried });
+
     source.onended = () => {
       this.activeSources.delete(source);
+      this.onActiveSourcesChange?.(this.activeSources.size);
+      source.onended = null;
       try { source.disconnect(); } catch { /* ignore */ }
+      try { source.buffer = null; } catch { /* ignore */ }
       this.maybeFinish();
     };
     source.start(startAt);
@@ -366,6 +395,7 @@ class StreamingPcmPlayer {
 
   markStreamComplete(): void {
     this.streamEnded = true;
+    this.carryByte = null;
     this.maybeFinish();
   }
 
@@ -376,13 +406,20 @@ class StreamingPcmPlayer {
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.carryByte = null;
     this.cancelRaf();
     for (const s of this.activeSources) {
-      try { s.onended = null; s.stop(); s.disconnect(); } catch { /* ignore */ }
+      try {
+        s.onended = null;
+        s.stop();
+        s.disconnect();
+        s.buffer = null;
+      } catch {
+        /* ignore */
+      }
     }
     this.activeSources.clear();
-    try { this.gain.disconnect(); } catch { /* ignore */ }
-    try { this.analyser?.disconnect(); } catch { /* ignore */ }
+    this.onActiveSourcesChange?.(0);
     if (this.started && hasReactive(this.reactive)) {
       this.reactive.onAudioLevel?.(0);
       this.reactive.onSpeakingChange?.(false);
@@ -478,7 +515,14 @@ export class JuliaSynthesizer {
   private token = 0;
   private audio: HTMLAudioElement | null = null;
   private audioCtx: AudioContext | null = null;
+  private audioGraph: PersistentAudioGraph | null = null;
   private activePlayer: StreamingPcmPlayer | null = null;
+  private turnsCompleted = 0;
+  private chunksPlayed = 0;
+  private underrunCount = 0;
+  private oddByteCarries = 0;
+  private activeAudioSources = 0;
+  private sessionRotations = 0;
   private liveSession: GeminiLiveSession | null = null;
   private warmingSession: Promise<GeminiLiveSession | null> | null = null;
   private activeTurnAbort: AbortController | null = null;
@@ -498,6 +542,7 @@ export class JuliaSynthesizer {
     try {
       if (!this.audioCtx || this.audioCtx.state === "closed") {
         this.audioCtx = new Ctx();
+        this.audioGraph = null;
       }
       if (this.audioCtx.state === "suspended") {
         void this.audioCtx.resume?.().catch(() => {});
@@ -506,6 +551,41 @@ export class JuliaSynthesizer {
     } catch {
       return null;
     }
+  }
+
+  private getOrCreateAudioGraph(ctx: AudioContext): PersistentAudioGraph {
+    if (this.audioGraph && this.audioGraph.ctx === ctx) return this.audioGraph;
+    const gain = ctx.createGain();
+    let analyser: AnalyserNode | null = null;
+    try {
+      if (typeof ctx.createAnalyser === "function") {
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        gain.connect(analyser);
+        analyser.connect(ctx.destination);
+      } else {
+        gain.connect(ctx.destination);
+      }
+    } catch {
+      analyser = null;
+      try { gain.connect(ctx.destination); } catch { /* ignore */ }
+    }
+    this.audioGraph = { ctx, gain, analyser };
+    return this.audioGraph;
+  }
+
+  /** Snapshot of cumulative memory/audio endurance counters for continuous multi-turn verification. */
+  getHealthSnapshot(): AudioEnduranceSnapshot {
+    return {
+      turnsCompleted: this.turnsCompleted,
+      chunksPlayed: this.chunksPlayed,
+      underrunCount: this.underrunCount,
+      oddByteCarries: this.oddByteCarries,
+      activeAudioSources: this.activeAudioSources,
+      sessionRotations: this.sessionRotations,
+      audioGraphInitialized: this.audioGraph !== null,
+      liveSessionWarm: this.isLiveSessionWarm(),
+    };
   }
 
   /** True when a persistent Gemini Live WebSocket session is open, setupComplete, and ready for 0ms handshake turns. */
@@ -1018,6 +1098,7 @@ export class JuliaSynthesizer {
         });
         wsConnectMs = await fresh.connect(opts.timeoutMs ?? 12_000);
         this.liveSession = fresh;
+        this.sessionRotations += 1;
         return { kind: "session", session: fresh };
       };
 
@@ -1080,9 +1161,17 @@ export class JuliaSynthesizer {
 
         let player: StreamingPcmPlayer | null = null;
         if (ctx) {
-          player = new StreamingPcmPlayer(ctx, plan.profile.prosody.volume, {
+          player = new StreamingPcmPlayer(this.getOrCreateAudioGraph(ctx), plan.profile.prosody.volume, {
             onAudioLevel: opts.onAudioLevel,
             onSpeakingChange: opts.onSpeakingChange,
+            onChunkScheduled: ({ underrun, oddByteCarried }) => {
+              this.chunksPlayed += 1;
+              if (underrun) this.underrunCount += 1;
+              if (oddByteCarried) this.oddByteCarries += 1;
+            },
+            onActiveSourcesChange: (count) => {
+              this.activeAudioSources = count;
+            },
             onFirstAudioPlay: () => {
               if (my !== this.token) return;
               firstAudioAtMs = nowMs();
@@ -1142,6 +1231,7 @@ export class JuliaSynthesizer {
             player.markStreamComplete();
             await player.waitUntilDone();
             if (this.activePlayer === player) this.activePlayer = null;
+            this.turnsCompleted += 1;
             if (my === this.token) {
               onStatus(`Done (Gemini Live · ${ttfaMs}ms TTFA${sessionReused ? " · warm WS" : ""}).`);
             }

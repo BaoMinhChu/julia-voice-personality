@@ -91,6 +91,18 @@ export interface VoiceLatencyMetrics {
   playbackMode: "webaudio-stream" | "wav-blob" | "browser-fallback";
 }
 
+/** Cumulative endurance counters for continuous multi-turn memory & audio-health verification. */
+export interface AudioEnduranceSnapshot {
+  turnsCompleted: number;
+  chunksPlayed: number;
+  underrunCount: number;
+  oddByteCarries: number;
+  activeAudioSources: number;
+  sessionRotations: number;
+  audioGraphInitialized: boolean;
+  liveSessionWarm: boolean;
+}
+
 /** Resolve initial worker URL from ?worker= or VITE_TOKEN_WORKER_URL (never reads PIN/key from URL). */
 export function resolveInitialWorkerUrl(search?: string, envUrl?: string): string {
   if (search) {
@@ -497,7 +509,7 @@ export class GeminiLiveSession {
       };
 
       ws.onmessage = (ev) => {
-        this.msgQueue = this.msgQueue.then(() => this.handleMessage(ev));
+        this.msgQueue = this.msgQueue.then(() => this.handleMessage(ev)).catch(() => {});
       };
 
       ws.onerror = () => {
@@ -508,6 +520,8 @@ export class GeminiLiveSession {
         void this.msgQueue.then(() => {
           this.closed = true;
           this.setupDone = false;
+          this.detachSocket(ws);
+          if (this.ws === ws) this.ws = null;
           if (this.setupReject) {
             const reason = ev?.reason ? ` (${ev.reason})` : "";
             this.failSetup(new WorkerAudioError("ws_error", `Gemini Live closed during setup${reason}.`));
@@ -590,12 +604,21 @@ export class GeminiLiveSession {
     if (this.activeTurn) {
       this.failTurn(new WorkerAudioError("ws_error", "Gemini Live turn interrupted."));
     }
+    this.detachSocket(this.ws);
+    this.ws = null;
+  }
+
+  private detachSocket(ws: WebSocketLike | null): void {
+    if (!ws) return;
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
     try {
-      this.ws?.close();
+      ws.close();
     } catch {
       /* ignore */
     }
-    this.ws = null;
   }
 
   private async handleMessage(ev: { data: unknown }): Promise<void> {
@@ -665,8 +688,10 @@ export class GeminiLiveSession {
     const endAt = nowMs();
     const promptToFirstAudioMs = Math.max(0, Math.round((turn.firstAudioAt ?? endAt) - turn.sentAt));
     const streamCompleteMs = Math.max(promptToFirstAudioMs, Math.round(endAt - turn.sentAt));
+    const wav = turn.collectWav ? pcm16BytesToWav(concatBytes(turn.pcmChunks), turn.sampleRate) : undefined;
+    turn.pcmChunks.length = 0;
     turn.resolve({
-      wav: turn.collectWav ? pcm16BytesToWav(concatBytes(turn.pcmChunks), turn.sampleRate) : undefined,
+      wav,
       sampleRate: turn.sampleRate,
       model: this.model,
       promptToFirstAudioMs,
@@ -692,6 +717,7 @@ export class GeminiLiveSession {
     this.activeTurn = null;
     clearTimeout(turn.timer);
     turn.cleanupAbort();
+    turn.pcmChunks.length = 0;
     turn.reject(err);
   }
 
@@ -700,11 +726,7 @@ export class GeminiLiveSession {
     this.setupDone = false;
     this.failSetup(err);
     this.failTurn(err);
-    try {
-      this.ws?.close();
-    } catch {
-      /* ignore */
-    }
+    this.detachSocket(this.ws);
     this.ws = null;
   }
 }

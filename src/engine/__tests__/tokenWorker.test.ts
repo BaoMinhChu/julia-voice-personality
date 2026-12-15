@@ -625,3 +625,335 @@ describe("Low-latency Gemini Live streaming & warm WS session reuse", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("30-minute continuous endurance: zero memory leak & zero audio degradation", () => {
+  const plan = buildSpeechPlan("All systems green, Sir.", "composed");
+
+  function makeSinePcm16(sampleCount: number, freqHz = 440, sampleRate = 24000): { pcm: Uint8Array; expected: Float32Array } {
+    const pcm = new Uint8Array(sampleCount * 2);
+    const expected = new Float32Array(sampleCount);
+    const dv = new DataView(pcm.buffer);
+    for (let i = 0; i < sampleCount; i++) {
+      const s = Math.round(Math.sin((2 * Math.PI * freqHz * i) / sampleRate) * 16000);
+      dv.setInt16(i * 2, s, true);
+      expected[i] = s / 32768;
+    }
+    return { pcm, expected };
+  }
+
+  function bytesToBase64(bytes: Uint8Array): string {
+    let bin = "";
+    for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  it("preserves exact 440Hz PCM16 waveform across odd-byte chunk boundaries (zero static/alignment corruption)", async () => {
+    const playedSamples: number[] = [];
+    let detachedBuffers = 0;
+
+    class InspectAudioContext {
+      state = "running";
+      currentTime = 0;
+      destination = {};
+      resume() { return Promise.resolve(); }
+      createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+      createAnalyser() { return { fftSize: 256, connect() {}, disconnect() {}, getByteTimeDomainData(b: Uint8Array) { b.fill(128); } }; }
+      createBuffer(_ch: number, len: number, sr: number) {
+        const data = new Float32Array(len);
+        return {
+          duration: len / sr,
+          copyToChannel(src: Float32Array) { data.set(src); },
+          getChannelData() { return data; },
+        };
+      }
+      createBufferSource() {
+        let buf: { duration: number; getChannelData(): Float32Array } | null = null;
+        const src = {
+          get buffer() { return buf; },
+          set buffer(v: { duration: number; getChannelData(): Float32Array } | null) {
+            if (buf !== null && v === null) detachedBuffers += 1;
+            buf = v;
+          },
+          onended: null as (() => void) | null,
+          connect() {},
+          disconnect() {},
+          start() {
+            if (buf) {
+              const ch = buf.getChannelData();
+              for (let i = 0; i < ch.length; i++) playedSamples.push(ch[i]);
+            }
+            queueMicrotask(() => src.onended?.());
+          },
+          stop() {},
+        };
+        return src;
+      }
+    }
+    vi.stubGlobal("AudioContext", InspectAudioContext);
+
+    const { pcm, expected } = makeSinePcm16(600, 440, 24000); // 1200 bytes
+    // Split on ODD byte counts: 301 + 299 + 301 + 299 = 1200 bytes
+    const splits = [pcm.slice(0, 301), pcm.slice(301, 600), pcm.slice(600, 901), pcm.slice(901, 1200)];
+
+    class OddSplitWS implements WebSocketLike {
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      onclose: ((ev: { code?: number; reason?: string }) => void) | null = null;
+      constructor() { queueMicrotask(() => this.onopen?.()); }
+      send(raw: string) {
+        const msg = JSON.parse(raw);
+        if (msg.setup) {
+          queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ setupComplete: {} }) }));
+        } else if (msg.clientContent) {
+          queueMicrotask(() => {
+            for (const s of splits) {
+              this.onmessage?.({
+                data: JSON.stringify({
+                  serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: bytesToBase64(s) } }] } },
+                }),
+              });
+            }
+            this.onmessage?.({ data: JSON.stringify({ serverContent: { turnComplete: true } }) });
+          });
+        }
+      }
+      close() { this.readyState = 3; }
+    }
+
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify({ token: "auth_tokens/odd-test", model: "gemini-4-live" }), { status: 200, headers: { "Content-Type": "application/json" } }),
+    ) as unknown as typeof fetch;
+
+    const synth = new JuliaSynthesizer();
+    const r = await synth.speakViaTokenWorkerWithFailSafe(plan, {
+      workerUrl: DEFAULT_TOKEN_WORKER_URL,
+      pin: "1234",
+      fetchImpl,
+      WebSocketImpl: OddSplitWS as unknown as WebSocketCtor,
+    });
+
+    expect(r.engineUsed).toBe("gemini");
+    expect(playedSamples.length).toBe(expected.length);
+    let maxErr = 0;
+    for (let i = 0; i < expected.length; i++) {
+      const err = Math.abs(playedSamples[i] - expected[i]);
+      if (err > maxErr) maxErr = err;
+    }
+    expect(maxErr).toBeLessThan(1e-5); // Exact bit-perfect PCM16 sample reconstruction!
+    expect(detachedBuffers).toBe(4);
+    expect(synth.getHealthSnapshot()).toMatchObject({
+      turnsCompleted: 1,
+      chunksPlayed: 4,
+      oddByteCarries: 4,
+      underrunCount: 0,
+      activeAudioSources: 0,
+    });
+    synth.closeLiveSession();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("360-turn continuous stress (30-min @ 1 turn/5s): O(1) AudioNodes, 0 leaked buffers/WS closures, 0% RMS degradation across WS/token rotations", async () => {
+    let gainNodesCreated = 0;
+    let analyserNodesCreated = 0;
+    let sourcesCreated = 0;
+    let sourcesDetached = 0;
+    const turnRms: number[] = [];
+    let currentTurnSqSum = 0;
+    let currentTurnSamples = 0;
+
+    class EnduranceAudioContext {
+      state = "running";
+      currentTime = 0;
+      destination = {};
+      resume() { return Promise.resolve(); }
+      createGain() {
+        gainNodesCreated += 1;
+        return { gain: { value: 1 }, connect() {}, disconnect() {} };
+      }
+      createAnalyser() {
+        analyserNodesCreated += 1;
+        return { fftSize: 256, connect() {}, disconnect() {}, getByteTimeDomainData(b: Uint8Array) { b.fill(128); } };
+      }
+      createBuffer(_ch: number, len: number, sr: number) {
+        const data = new Float32Array(len);
+        return {
+          duration: len / sr,
+          copyToChannel(src: Float32Array) { data.set(src); },
+          getChannelData() { return data; },
+        };
+      }
+      createBufferSource() {
+        sourcesCreated += 1;
+        let buf: { duration: number; getChannelData(): Float32Array } | null = null;
+        const src = {
+          get buffer() { return buf; },
+          set buffer(v: { duration: number; getChannelData(): Float32Array } | null) {
+            if (buf !== null && v === null) sourcesDetached += 1;
+            buf = v;
+          },
+          onended: null as (() => void) | null,
+          connect() {},
+          disconnect() {},
+          start() {
+            if (buf) {
+              const ch = buf.getChannelData();
+              for (let i = 0; i < ch.length; i++) {
+                currentTurnSqSum += ch[i] * ch[i];
+                currentTurnSamples += 1;
+              }
+            }
+            queueMicrotask(() => src.onended?.());
+          },
+          stop() {},
+        };
+        return src;
+      }
+    }
+    vi.stubGlobal("AudioContext", EnduranceAudioContext);
+
+    const { pcm } = makeSinePcm16(240, 440, 24000); // 480 bytes per turn split into 4 chunks (odd-split on every 10th turn)
+    const evenChunks = [
+      bytesToBase64(pcm.slice(0, 120)),
+      bytesToBase64(pcm.slice(120, 240)),
+      bytesToBase64(pcm.slice(240, 360)),
+      bytesToBase64(pcm.slice(360, 480)),
+    ];
+    const oddChunks = [
+      bytesToBase64(pcm.slice(0, 121)),
+      bytesToBase64(pcm.slice(121, 240)),
+      bytesToBase64(pcm.slice(240, 361)),
+      bytesToBase64(pcm.slice(361, 480)),
+    ];
+
+    const createdSockets: Array<{ ws: EnduranceWS; closed: boolean }> = [];
+    let globalTurnCounter = 0;
+
+    class EnduranceWS implements WebSocketLike {
+      readyState = 1;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: unknown }) => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      onclose: ((ev: { code?: number; reason?: string }) => void) | null = null;
+      private readonly entry: { ws: EnduranceWS; closed: boolean };
+      private droppedOnce = false;
+      constructor() {
+        this.entry = { ws: this, closed: false };
+        createdSockets.push(this.entry);
+        queueMicrotask(() => this.onopen?.());
+      }
+      send(raw: string) {
+        const msg = JSON.parse(raw);
+        if (msg.setup) {
+          queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ setupComplete: {} }) }));
+        } else if (msg.clientContent) {
+          globalTurnCounter += 1;
+          // Simulate real 10-min & 20-min Gemini Live server idle WS drop at turns 120 and 240
+          if ((globalTurnCounter === 120 || globalTurnCounter === 241) && !this.droppedOnce) {
+            this.droppedOnce = true;
+            queueMicrotask(() => {
+              this.readyState = 3;
+              this.entry.closed = true;
+              this.onclose?.({ code: 1001, reason: "10m session rotation" });
+            });
+            return;
+          }
+          const chunks = globalTurnCounter % 10 === 0 ? oddChunks : evenChunks;
+          queueMicrotask(() => {
+            // Inject an occasional malformed frame to verify msgQueue never poisons
+            if (globalTurnCounter % 50 === 0) {
+              this.onmessage?.({ data: "{not-json" });
+            }
+            for (const c of chunks) {
+              this.onmessage?.({
+                data: JSON.stringify({
+                  serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: c } }] } },
+                }),
+              });
+            }
+            this.onmessage?.({ data: JSON.stringify({ serverContent: { turnComplete: true } }) });
+          });
+        }
+      }
+      close() {
+        this.readyState = 3;
+        this.entry.closed = true;
+      }
+    }
+
+    let mintCalls = 0;
+    const fetchImpl = vi.fn(async () => {
+      mintCalls += 1;
+      return new Response(
+        JSON.stringify({
+          token: `auth_tokens/endurance-${mintCalls}`,
+          model: "gemini-4-live",
+          voiceName: "Kore",
+          expireTime: new Date(Date.now() + 25 * 60_000).toISOString(),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    const synth = new JuliaSynthesizer();
+    const instant = vi.spyOn(synth, "speakInstant").mockResolvedValue();
+
+    const TURNS = 360; // 30 continuous minutes at 1 turn per 5 seconds
+    for (let i = 0; i < TURNS; i++) {
+      // Simulate 25-min token expiry rotation at turn 300
+      if (i === 300) synth.closeLiveSession();
+      currentTurnSqSum = 0;
+      currentTurnSamples = 0;
+      const r = await synth.speakViaTokenWorkerWithFailSafe(plan, {
+        workerUrl: DEFAULT_TOKEN_WORKER_URL,
+        pin: "1234",
+        voiceName: "Kore",
+        fetchImpl,
+        WebSocketImpl: EnduranceWS as unknown as WebSocketCtor,
+      });
+      expect(r.engineUsed).toBe("gemini");
+      expect(r.fallbackTriggered).toBe(false);
+      expect(currentTurnSamples).toBe(240);
+      turnRms.push(Math.sqrt(currentTurnSqSum / currentTurnSamples));
+    }
+
+    // Verify zero audio degradation (first 30 turns vs last 30 turns RMS identical)
+    const avg = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / arr.length;
+    const first30Rms = avg(turnRms.slice(0, 30));
+    const last30Rms = avg(turnRms.slice(-30));
+    expect(Math.abs(first30Rms - last30Rms)).toBeLessThan(1e-6);
+
+    // Verify strictly O(1) persistent Web Audio graph + 100% AudioBuffer detachment
+    expect(gainNodesCreated).toBe(1);
+    expect(analyserNodesCreated).toBe(1);
+    expect(sourcesCreated).toBe(TURNS * 4);
+    expect(sourcesDetached).toBe(TURNS * 4);
+    expect(instant).not.toHaveBeenCalled();
+
+    const snap = synth.getHealthSnapshot();
+    expect(snap).toMatchObject({
+      turnsCompleted: TURNS,
+      chunksPlayed: TURNS * 4,
+      underrunCount: 0,
+      activeAudioSources: 0,
+      sessionRotations: 4, // initial + 10m drop + 20m drop + 25m token rotation
+      audioGraphInitialized: true,
+      liveSessionWarm: true,
+    });
+
+    // Verify closing detaches ALL WebSocket handlers (no retained closures)
+    synth.closeLiveSession();
+    for (const s of createdSockets) {
+      expect(s.closed).toBe(true);
+      expect(s.ws.onopen).toBeNull();
+      expect(s.ws.onmessage).toBeNull();
+      expect(s.ws.onerror).toBeNull();
+      expect(s.ws.onclose).toBeNull();
+    }
+
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+});
