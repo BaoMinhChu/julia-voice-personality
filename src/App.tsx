@@ -13,7 +13,9 @@ import {
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
   checkGeminiProxyHealth,
+  probeTokenWorker,
   resolveInitialProxyUrl,
+  resolveInitialWorkerUrl,
   respondAsJulia,
   type AntennaSignal,
   type EggRigPhase,
@@ -117,6 +119,17 @@ const GEMINI_VOICE_LABELS: Record<GeminiVoiceName, string> = {
   Leda: "Leda â€” bright",
 };
 
+type VoiceBackend = "worker" | "proxy";
+type WorkerState = "unknown" | "pin-required" | "ready" | "secrets-missing" | "bad-pin" | "quota" | "offline";
+const WORKER_PILL: Record<WorkerState, string> = {
+  unknown: "Not checked",
+  "pin-required": "PIN required",
+  ready: "Ready (PIN unlocked)",
+  "secrets-missing": "Worker secrets not set",
+  "bad-pin": "Invalid PIN",
+  quota: "Quota limit (Fail-Safe)",
+  offline: "Offline",
+};
 type ProxyState = "unknown" | "ready" | "no-key" | "offline";
 const PROXY_PILL: Record<ProxyState, string> = {
   unknown: "Not checked",
@@ -150,6 +163,16 @@ export default function App() {
       ),
     [],
   );
+  const [voiceBackend, setVoiceBackend] = useState<VoiceBackend>(initialProxy.autoCheck ? "proxy" : "worker");
+  const [workerUrl, setWorkerUrl] = useState(() =>
+    resolveInitialWorkerUrl(
+      typeof window !== "undefined" ? window.location.search : "",
+      (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_TOKEN_WORKER_URL,
+    ),
+  );
+  // PIN lives strictly in React memory (never localStorage, never URL, never logs).
+  const [juliaPin, setJuliaPin] = useState("");
+  const [workerState, setWorkerState] = useState<WorkerState>("pin-required");
   const [proxyUrl, setProxyUrl] = useState(initialProxy.proxyUrl);
   const [proxyToken, setProxyToken] = useState("");
   const [geminiVoice, setGeminiVoice] = useState<GeminiVoiceName>("Kore");
@@ -190,13 +213,22 @@ export default function App() {
 
   const speakFailSafe = async (simulateFailure?: "quota_exceeded") => {
     setBusy(true);
-    const r = await synth.speakWithFailSafe(plan, {
-      proxyUrl,
-      proxyToken: proxyToken || undefined,
-      voiceName: geminiVoice,
-      simulateFailure,
-      onStatus: setStatus,
-    });
+    const r =
+      voiceBackend === "worker"
+        ? await synth.speakViaTokenWorkerWithFailSafe(plan, {
+            workerUrl,
+            pin: juliaPin,
+            voiceName: geminiVoice,
+            simulateFailure,
+            onStatus: setStatus,
+          })
+        : await synth.speakWithFailSafe(plan, {
+            proxyUrl,
+            proxyToken: proxyToken || undefined,
+            voiceName: geminiVoice,
+            simulateFailure,
+            onStatus: setStatus,
+          });
     setFailSafe(r.fallbackTriggered ? r : null);
     setCooldownSec(synth.getFailSafeCooldownSec());
     setBusy(false);
@@ -228,7 +260,8 @@ export default function App() {
   const [micLevel, setMicLevel] = useState(0);
   const [demoReply, setDemoReply] = useState<{ reply: JuliaReply; engine: EggEngine } | null>(null);
   const [routeChoice, setRouteChoice] = useState<VoiceRoute | null>(null);
-  const route: VoiceRoute = routeChoice ?? (proxyState === "ready" ? "gemini" : "instant");
+  const geminiReady = voiceBackend === "worker" ? workerState === "ready" : proxyState === "ready";
+  const route: VoiceRoute = routeChoice ?? (geminiReady ? "gemini" : "instant");
   const [listening, setListening] = useState(false);
   const runRef = useRef(0);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -292,13 +325,24 @@ export default function App() {
       },
     };
     if (chosen === "gemini") {
-      const r = await synth.speakWithFailSafe(speechPlan, {
-        proxyUrl,
-        proxyToken: proxyToken || undefined,
-        voiceName: geminiVoice,
-        onStatus: setStatus,
-        ...reactive,
-      });
+      const r =
+        voiceBackend === "worker"
+          ? await synth.speakViaTokenWorkerWithFailSafe(speechPlan, {
+              workerUrl,
+              pin: juliaPin,
+              voiceName: geminiVoice,
+              onStatus: setStatus,
+              ...reactive,
+            })
+          : await synth.speakWithFailSafe(speechPlan, {
+              proxyUrl,
+              proxyToken: proxyToken || undefined,
+              voiceName: geminiVoice,
+              onStatus: setStatus,
+              ...reactive,
+            });
+      setFailSafe(r.fallbackTriggered ? r : null);
+      setCooldownSec(synth.getFailSafeCooldownSec());
       engine = r.engineUsed === "gemini" ? "gemini" : "fail-safe";
     } else {
       await synth.speakInstant(speechPlan, setStatus, reactive);
@@ -607,65 +651,146 @@ export default function App() {
       </section>
 
       <section className="card proxy">
-        <h2>Gemini Voice (Server Proxy)</h2>
-        <div className="grid2">
-          <label className="field">
-            Proxy URL
-            <input type="url" value={proxyUrl} onChange={(e) => { setProxyUrl(e.target.value); setProxyState("unknown"); }} spellCheck={false} />
-          </label>
-          <label className="field">
-            Proxy Token (optional)
-            <input type="password" value={proxyToken} onChange={(e) => setProxyToken(e.target.value)} autoComplete="off" spellCheck={false} />
-          </label>
-          <label className="field">
-            Gemini Voice
-            <select value={geminiVoice} onChange={(e) => setGeminiVoice(e.target.value as GeminiVoiceName)}>
-              {GEMINI_VOICES.map((v) => <option key={v} value={v}>{GEMINI_VOICE_LABELS[v]}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="row">
+        <h2>Gemini Voice (PIN-Gated Cloudflare Worker · Free Plan)</h2>
+        <div className="chips" role="group" aria-label="Gemini Voice Backend">
           <button
-            className="btn"
-            onClick={async () => {
-              setStatus("Checking proxyâ€¦");
-              try {
-                const h = await checkGeminiProxyHealth(proxyUrl);
-                setProxyState(h.keyConfigured ? "ready" : "no-key");
-                setStatus(h.keyConfigured ? "Proxy ready." : "Proxy reachable, but GEMINI_API_KEY is not set on the server.");
-              } catch {
-                setProxyState("offline");
-                setStatus("Proxy offline or blocked (check URL, CORS allowlist, and that the proxy is running).");
-              }
-            }}
+            type="button"
+            className={`chip ${voiceBackend === "worker" ? "on" : ""}`}
+            aria-pressed={voiceBackend === "worker"}
+            onClick={() => setVoiceBackend("worker")}
           >
-            Check Proxy
+            Cloudflare Worker (julia-token · PIN Gate)
           </button>
-          <span className={`pill ${proxyState}`} aria-live="polite">{PROXY_PILL[proxyState]}</span>
           <button
-            className="btn primary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              await synth.speakViaGeminiProxy(plan, { proxyUrl, proxyToken: proxyToken || undefined, voiceName: geminiVoice }, setStatus);
-              setBusy(false);
-            }}
+            type="button"
+            className={`chip ${voiceBackend === "proxy" ? "on" : ""}`}
+            aria-pressed={voiceBackend === "proxy"}
+            onClick={() => setVoiceBackend("proxy")}
           >
-            Speak (Gemini Proxy)
-          </button>
-          <button className="btn primary" disabled={busy} onClick={() => void speakFailSafe()}>
-            Speak (Gemini + Auto Fail-Safe)
-          </button>
-          <button className="btn" disabled={busy} onClick={() => void speakFailSafe("quota_exceeded")}>
-            Test Fail-Safe (Simulate Limit)
+            Server Proxy (voice-proxy.mjs)
           </button>
         </div>
+
+        {voiceBackend === "worker" ? (
+          <>
+            <div className="grid2">
+              <label className="field">
+                Token Worker URL
+                <input
+                  type="url"
+                  value={workerUrl}
+                  onChange={(e) => { setWorkerUrl(e.target.value); setWorkerState("unknown"); }}
+                  spellCheck={false}
+                />
+              </label>
+              <label className="field">
+                Julia PIN (memory only)
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  value={juliaPin}
+                  onChange={(e) => {
+                    setJuliaPin(e.target.value);
+                    setWorkerState(e.target.value.trim() ? "unknown" : "pin-required");
+                  }}
+                  placeholder="Enter PIN to unlock"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+              <label className="field">
+                Gemini Voice
+                <select value={geminiVoice} onChange={(e) => setGeminiVoice(e.target.value as GeminiVoiceName)}>
+                  {GEMINI_VOICES.map((v) => <option key={v} value={v}>{GEMINI_VOICE_LABELS[v]}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="row">
+              <button
+                className="btn"
+                onClick={async () => {
+                  setStatus(juliaPin.trim() ? "Checking PIN with julia-token worker…" : "Checking julia-token worker reachability…");
+                  const res = await probeTokenWorker(workerUrl, juliaPin);
+                  setWorkerState(res.state);
+                  setStatus(res.message);
+                }}
+              >
+                {juliaPin.trim() ? "Unlock & Verify PIN" : "Check Worker"}
+              </button>
+              <span className={`pill ${workerState === "ready" ? "ready" : workerState === "offline" || workerState === "bad-pin" ? "offline" : "no-key"}`} aria-live="polite">
+                {WORKER_PILL[workerState]}
+              </span>
+              <button className="btn primary" disabled={busy} onClick={() => void speakFailSafe()}>
+                Speak (Gemini Worker + Auto Fail-Safe)
+              </button>
+              <button className="btn" disabled={busy} onClick={() => void speakFailSafe("quota_exceeded")}>
+                Test Fail-Safe (Simulate Limit)
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="grid2">
+              <label className="field">
+                Proxy URL
+                <input type="url" value={proxyUrl} onChange={(e) => { setProxyUrl(e.target.value); setProxyState("unknown"); }} spellCheck={false} />
+              </label>
+              <label className="field">
+                Proxy Token (optional)
+                <input type="password" value={proxyToken} onChange={(e) => setProxyToken(e.target.value)} autoComplete="off" spellCheck={false} />
+              </label>
+              <label className="field">
+                Gemini Voice
+                <select value={geminiVoice} onChange={(e) => setGeminiVoice(e.target.value as GeminiVoiceName)}>
+                  {GEMINI_VOICES.map((v) => <option key={v} value={v}>{GEMINI_VOICE_LABELS[v]}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="row">
+              <button
+                className="btn"
+                onClick={async () => {
+                  setStatus("Checking proxy…");
+                  try {
+                    const h = await checkGeminiProxyHealth(proxyUrl);
+                    setProxyState(h.keyConfigured ? "ready" : "no-key");
+                    setStatus(h.keyConfigured ? "Proxy ready." : "Proxy reachable, but GEMINI_API_KEY is not set on the server.");
+                  } catch {
+                    setProxyState("offline");
+                    setStatus("Proxy offline or blocked (check URL, CORS allowlist, and that the proxy is running).");
+                  }
+                }}
+              >
+                Check Proxy
+              </button>
+              <span className={`pill ${proxyState}`} aria-live="polite">{PROXY_PILL[proxyState]}</span>
+              <button
+                className="btn primary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  await synth.speakViaGeminiProxy(plan, { proxyUrl, proxyToken: proxyToken || undefined, voiceName: geminiVoice }, setStatus);
+                  setBusy(false);
+                }}
+              >
+                Speak (Gemini Proxy)
+              </button>
+              <button className="btn primary" disabled={busy} onClick={() => void speakFailSafe()}>
+                Speak (Gemini + Auto Fail-Safe)
+              </button>
+              <button className="btn" disabled={busy} onClick={() => void speakFailSafe("quota_exceeded")}>
+                Test Fail-Safe (Simulate Limit)
+              </button>
+            </div>
+          </>
+        )}
+
         <div className={`failsafe ${failSafe ? "tripped" : "armed"}`} role="status" aria-live="polite">
           {failSafe ? (
             <>
               <span>
-                <b>Fail-Safe Active â†’ Browser TTS</b> ({failSafe.fallbackReason ?? failSafe.fallbackCode}
-                {cooldownSec > 0 ? ` Â· Gemini retry in ${cooldownSec}s` : ""})
+                <b>Fail-Safe Active → Browser TTS</b> ({failSafe.fallbackReason ?? failSafe.fallbackCode}
+                {cooldownSec > 0 ? ` · Gemini retry in ${cooldownSec}s` : ""})
               </span>
               <button
                 className="btn small"
@@ -675,11 +800,11 @@ export default function App() {
               </button>
             </>
           ) : (
-            <span><b>Gemini Primary Â· Browser TTS Fail-Safe Armed</b></span>
+            <span><b>Gemini Primary · Browser TTS Fail-Safe Armed</b></span>
           )}
         </div>
-        <p className="security">Free tier: ServiceChat free tier, no billing linked â†’ Google returns 429 on cap, so no hidden cost. Default model gemini-3.8-flash-tts; proxy guard 3 RPM / 40 RPD.</p>
-        <p className="security">The Gemini key lives server-side only (Miu's cloud or a local proxy), never in GitHub Pages, the repo, or this browser.</p>
+        <p className="security">Free tier only: existing ServiceChat free-tier key, no billing linked, no Gemini credits claimed. Cloudflare Workers free plan; Browser TTS fail-safe stays armed on any PIN, secret, quota, or network failure.</p>
+        <p className="security">The Gemini key lives only in Cloudflare Worker secrets (never in GitHub Pages, the repo, URLs, or this browser). Your PIN stays in React memory only (sent via X-Julia-Pin header).</p>
       </section>
 
       <section className="card">

@@ -1,5 +1,6 @@
 /** Browser-only $0 synthesis: Instant (Web Speech) and opt-in Kokoro-82M neural. */
 import type { SpeechPlan } from "./classifier";
+import { WorkerAudioError, requestJuliaWorker, synthesizeViaLiveWebSocket, type WebSocketCtor } from "./tokenWorker";
 
 export type SynthMode = "instant" | "kokoro" | "gemini-proxy";
 
@@ -397,7 +398,7 @@ export class JuliaSynthesizer {
 
   private async doLoadKokoro(onStatus: StatusFn): Promise<boolean> {
     try {
-      onStatus("Loading Kokoro-82M from CDN (one-time download, ~80 MB)…");
+      onStatus("Loading Kokoro-82M from CDN (one-time download, ~80 MB)â€¦");
       const mod = await import(/* @vite-ignore */ KOKORO_CDN);
       const webgpu = typeof navigator !== "undefined" && "gpu" in navigator;
       const opts = webgpu ? { dtype: "fp32", device: "webgpu" } : { dtype: "q8", device: "wasm" };
@@ -405,7 +406,7 @@ export class JuliaSynthesizer {
         this.kokoro = await mod.KokoroTTS.from_pretrained(KOKORO_MODEL, opts);
       } catch (e) {
         if (!webgpu) throw e;
-        onStatus("WebGPU failed, retrying with WASM (q8)…");
+        onStatus("WebGPU failed, retrying with WASM (q8)â€¦");
         this.kokoro = await mod.KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: "q8", device: "wasm" });
       }
       onStatus(`Kokoro-82M ready (${webgpu ? "WebGPU" : "WASM q8"}).`);
@@ -428,7 +429,7 @@ export class JuliaSynthesizer {
     try {
       for (let i = 0; i < plan.beats.length; i++) {
         if (my !== this.token) return;
-        onStatus(`Synthesizing beat ${i + 1}/${plan.beats.length}…`);
+        onStatus(`Synthesizing beat ${i + 1}/${plan.beats.length}â€¦`);
         const audio = await this.kokoro.generate(plan.beats[i], { voice, speed });
         if (my !== this.token) return;
         const url = URL.createObjectURL(audio.toBlob());
@@ -505,7 +506,7 @@ export class JuliaSynthesizer {
     const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     let url: string | null = null;
     try {
-      onStatus("Asking Gemini proxy…");
+      onStatus("Asking Gemini proxyâ€¦");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (opts.proxyToken) headers.Authorization = `Bearer ${opts.proxyToken}`;
       let res: Response;
@@ -598,7 +599,7 @@ export class JuliaSynthesizer {
     const my = this.token;
     let url: string | null = null;
     try {
-      onStatus("Asking Gemini proxy…");
+      onStatus("Asking Gemini proxyâ€¦");
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (opts.proxyToken) headers.Authorization = `Bearer ${opts.proxyToken}`;
       const res = await fetch(`${proxyBase(opts.proxyUrl)}/api/speak`, {
@@ -624,7 +625,7 @@ export class JuliaSynthesizer {
       if (my !== this.token) return;
       url = URL.createObjectURL(blob);
       const objectUrl = url;
-      onStatus(`Gemini voice (${opts.voiceName ?? "Kore"}) playing…`);
+      onStatus(`Gemini voice (${opts.voiceName ?? "Kore"}) playingâ€¦`);
       let stopMeter: () => void = () => {};
       try {
         await new Promise<void>((resolve) => {
@@ -646,6 +647,116 @@ export class JuliaSynthesizer {
       onStatus(`Gemini proxy failed (${e instanceof Error ? e.message : String(e)}).`);
     } finally {
       if (url) URL.revokeObjectURL(url);
+    }
+  }
+
+  /**
+   * Speak via the PIN-gated Cloudflare token worker (julia-token) + Gemini Live WebSocket,
+   * with automatic Browser TTS fail-safe and cooldown circuit breaker on quota/429.
+   */
+  async speakViaTokenWorkerWithFailSafe(
+    plan: SpeechPlan,
+    opts: {
+      workerUrl: string;
+      pin: string;
+      voiceName?: GeminiVoiceName;
+      timeoutMs?: number;
+      simulateFailure?: "quota_exceeded";
+      fetchImpl?: typeof fetch;
+      WebSocketImpl?: WebSocketCtor;
+      onStatus?: StatusFn;
+      onAudioLevel?: AudioLevelFn;
+      onSpeakingChange?: SpeakingChangeFn;
+    },
+  ): Promise<SpeakResult> {
+    const onStatus = opts.onStatus ?? (() => {});
+    this.stop();
+    const my = this.token;
+
+    const fallbackToBrowser = async (code: string, reason: string, cooldownSec = 0): Promise<SpeakResult> => {
+      if (cooldownSec > 0) this.cooldownUntil = Date.now() + cooldownSec * 1000;
+      onStatus(`Fail-Safe Active â†’ Browser TTS (${reason})`);
+      await this.speakInstant(plan, onStatus, {
+        onAudioLevel: opts.onAudioLevel,
+        onSpeakingChange: opts.onSpeakingChange,
+      });
+      return { engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: code, fallbackReason: reason };
+    };
+
+    if (opts.simulateFailure === "quota_exceeded") {
+      return fallbackToBrowser("quota_exceeded", "Simulated free-tier limit", 60);
+    }
+
+    const rem = this.getFailSafeCooldownSec();
+    if (rem > 0) {
+      return fallbackToBrowser("cooldown_active", `Free-tier cooldown active (${rem}s left)`);
+    }
+
+    let objectUrl: string | null = null;
+    try {
+      onStatus("Unlocking Gemini Live via PIN-gated workerâ€¦");
+      const workerRes = await requestJuliaWorker({
+        workerUrl: opts.workerUrl,
+        pin: opts.pin,
+        text: plan.text,
+        voiceName: opts.voiceName ?? "Kore",
+        geminiDirective: plan.geminiDirective,
+        timeoutMs: opts.timeoutMs ?? 12_000,
+        fetchImpl: opts.fetchImpl,
+      });
+      if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+
+      let audioBlob: Blob;
+      if (workerRes.kind === "audio") {
+        audioBlob = workerRes.blob;
+      } else {
+        onStatus("Connecting Gemini Live audio streamâ€¦");
+        const live = await synthesizeViaLiveWebSocket({
+          wsUrl: workerRes.wsUrl,
+          model: workerRes.model,
+          text: plan.text,
+          geminiDirective: plan.geminiDirective,
+          voiceName: (workerRes.voiceName as GeminiVoiceName | undefined) ?? opts.voiceName ?? "Kore",
+          timeoutMs: opts.timeoutMs ?? 15_000,
+          WebSocketImpl: opts.WebSocketImpl,
+        });
+        if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+        audioBlob = new Blob([live.wav.buffer as ArrayBuffer], { type: "audio/wav" });
+      }
+
+      objectUrl = URL.createObjectURL(audioBlob);
+      const playUrl = objectUrl;
+      onStatus(`Gemini Live audio (${opts.voiceName ?? "Kore"}) playingâ€¦`);
+      let stopMeter: () => void = () => {};
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const a = new Audio(playUrl);
+          this.audio = a;
+          a.volume = plan.profile.prosody.volume;
+          a.onended = () => resolve();
+          a.onerror = () => reject(new WorkerAudioError("upstream_error", "Audio playback failed."));
+          a.onpause = () => resolve();
+          stopMeter = startAudioMeter(a, {
+            onAudioLevel: opts.onAudioLevel,
+            onSpeakingChange: opts.onSpeakingChange,
+          });
+          this.endReactive = stopMeter;
+          a.play().catch((err) => reject(err));
+        });
+      } finally {
+        stopMeter();
+      }
+      if (my === this.token) onStatus("Done (real Gemini audio).");
+      return { engineUsed: "gemini", fallbackTriggered: false };
+    } catch (e) {
+      if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+      if (e instanceof WorkerAudioError) {
+        const cd = e.code === "quota_exceeded" ? (e.retryAfterSec ?? 60) : 0;
+        return fallbackToBrowser(e.code, e.message, cd);
+      }
+      return fallbackToBrowser("upstream_error", e instanceof Error ? e.message : String(e));
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     }
   }
 }

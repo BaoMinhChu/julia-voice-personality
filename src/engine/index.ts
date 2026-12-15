@@ -4,3 +4,4 @@ export * from "./classifier";
 export * from "./synthesizer";
 export * from "./eggRig";
 export * from "./responder";
+export * from "./tokenWorker";
