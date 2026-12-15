@@ -25,6 +25,7 @@ import {
   type LatencyProfileId,
   type MouthSignal,
   type SpeakResult,
+  type VoiceLatencyMetrics,
 } from "./engine";
 import { AnimatedEggRig, type EggEngine } from "./components/AnimatedEggRig";
 
@@ -179,6 +180,8 @@ export default function App() {
   const [proxyState, setProxyState] = useState<ProxyState>("unknown");
   const [failSafe, setFailSafe] = useState<SpeakResult | null>(null);
   const [cooldownSec, setCooldownSec] = useState(0);
+  const [wsWarm, setWsWarm] = useState(false);
+  const [lastLatency, setLastLatency] = useState<VoiceLatencyMetrics | null>(null);
 
   // Auto-check cloud proxy health on load when ?proxy=https://... or VITE_VOICE_PROXY_URL is configured.
   useEffect(() => {
@@ -212,6 +215,8 @@ export default function App() {
   }, [failSafe, synth]);
 
   const speakFailSafe = async (simulateFailure?: "quota_exceeded") => {
+    const inputStartedAtMs = performance.now();
+    synth.unlockAudio();
     setBusy(true);
     const r =
       voiceBackend === "worker"
@@ -219,8 +224,14 @@ export default function App() {
             workerUrl,
             pin: juliaPin,
             voiceName: geminiVoice,
+            inputStartedAtMs,
             simulateFailure,
             onStatus: setStatus,
+            onFirstAudio: (m) => setLastLatency(m),
+            onFallbackStart: (code, reason) => {
+              setFailSafe({ engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: code, fallbackReason: reason });
+              setCooldownSec(synth.getFailSafeCooldownSec());
+            },
           })
         : await synth.speakWithFailSafe(plan, {
             proxyUrl,
@@ -231,6 +242,8 @@ export default function App() {
           });
     setFailSafe(r.fallbackTriggered ? r : null);
     setCooldownSec(synth.getFailSafeCooldownSec());
+    if (r.latency) setLastLatency(r.latency);
+    setWsWarm(synth.isLiveSessionWarm(workerUrl, geminiVoice));
     setBusy(false);
   };
 
@@ -282,6 +295,7 @@ export default function App() {
     () => () => {
       runRef.current++;
       synth.stop();
+      synth.closeLiveSession();
       if (settleTimer.current) clearTimeout(settleTimer.current);
       recRef.current?.abort();
       micCleanup.current?.();
@@ -292,6 +306,8 @@ export default function App() {
   const runDemo = async (input: string) => {
     const clean = input.trim();
     if (!clean) return;
+    const inputStartedAtMs = performance.now();
+    synth.unlockAudio(); // unlock AudioContext synchronously inside submit/click gesture
     const run = ++runRef.current; // a newer line interrupts everything older
     const live = () => run === runRef.current;
     if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -310,12 +326,7 @@ export default function App() {
     setDemoReply({ reply, engine: "none" });
     setDemoPhaseMs(delay);
     setDemoPhase(latencyProfile === "medium" ? "pre-dip" : "latency-hold");
-    await sleep(delay);
-    if (!live()) return;
 
-    setDemoPhaseMs(undefined);
-    setDemoPhase("speaking");
-    setDemoReply({ reply, engine });
     const reactive = {
       onAudioLevel: (l: number) => {
         if (live()) setSpeechLevel(l);
@@ -324,27 +335,58 @@ export default function App() {
         if (live() && !s) setSpeechLevel(0);
       },
     };
+
     if (chosen === "gemini") {
+      // Overlap Egg pre-dip with Gemini Live network/streaming (0ms artificial serial sleep before send).
       const r =
         voiceBackend === "worker"
           ? await synth.speakViaTokenWorkerWithFailSafe(speechPlan, {
               workerUrl,
               pin: juliaPin,
               voiceName: geminiVoice,
+              inputStartedAtMs,
               onStatus: setStatus,
+              onFirstAudio: (m) => {
+                if (!live()) return;
+                setDemoPhaseMs(undefined);
+                setDemoPhase("speaking");
+                setDemoReply({ reply, engine: "gemini" });
+                setLastLatency(m);
+              },
+              onFallbackStart: () => {
+                if (!live()) return;
+                setDemoPhaseMs(undefined);
+                setDemoPhase("speaking");
+                setDemoReply({ reply, engine: "fail-safe" });
+              },
               ...reactive,
             })
-          : await synth.speakWithFailSafe(speechPlan, {
-              proxyUrl,
-              proxyToken: proxyToken || undefined,
-              voiceName: geminiVoice,
-              onStatus: setStatus,
-              ...reactive,
-            });
+          : await (async () => {
+              const res = await synth.speakWithFailSafe(speechPlan, {
+                proxyUrl,
+                proxyToken: proxyToken || undefined,
+                voiceName: geminiVoice,
+                onStatus: setStatus,
+                ...reactive,
+              });
+              if (live()) {
+                setDemoPhaseMs(undefined);
+                setDemoPhase("speaking");
+              }
+              return res;
+            })();
+      if (!live()) return;
       setFailSafe(r.fallbackTriggered ? r : null);
       setCooldownSec(synth.getFailSafeCooldownSec());
+      if (r.latency) setLastLatency(r.latency);
+      setWsWarm(synth.isLiveSessionWarm(workerUrl, geminiVoice));
       engine = r.engineUsed === "gemini" ? "gemini" : "fail-safe";
     } else {
+      await sleep(delay);
+      if (!live()) return;
+      setDemoPhaseMs(undefined);
+      setDemoPhase("speaking");
+      setDemoReply({ reply, engine });
       await synth.speakInstant(speechPlan, setStatus, reactive);
     }
     if (!live()) return;
@@ -554,6 +596,16 @@ export default function App() {
                   Emotion: <b>{demoReply.reply.emotion}</b> Â· cue â€œ{demoReply.reply.matchedCue}â€ Â· {demoReply.reply.personalityNote}
                 </p>
                 <p className="meta">Voice: {ENGINE_NOTE[demoReply.engine]}</p>
+                {lastLatency && (
+                  <p className="meta" data-testid="latency-metrics">
+                    Latency: <b>{lastLatency.ttfaMs}ms TTFA</b> ·{" "}
+                    {lastLatency.sessionReused
+                      ? "warm WS (0ms handshake)"
+                      : `cold (${lastLatency.tokenMintMs}ms token + ${lastLatency.wsConnectMs}ms WS)`}{" "}
+                    · {lastLatency.playbackMode}
+                    {lastLatency.streamingSavedMs > 0 ? ` · saved ${lastLatency.streamingSavedMs}ms vs buffered` : ""}
+                  </p>
+                )}
               </>
             ) : (
               <p className="meta">Type a line or tap a Personality Test chip. Julia answers in her own voice, and the egg reacts live.</p>
@@ -679,7 +731,7 @@ export default function App() {
                 <input
                   type="url"
                   value={workerUrl}
-                  onChange={(e) => { setWorkerUrl(e.target.value); setWorkerState("unknown"); }}
+                  onChange={(e) => { setWorkerUrl(e.target.value); setWorkerState("unknown"); synth.closeLiveSession(); setWsWarm(false); }}
                   spellCheck={false}
                 />
               </label>
@@ -692,6 +744,8 @@ export default function App() {
                   onChange={(e) => {
                     setJuliaPin(e.target.value);
                     setWorkerState(e.target.value.trim() ? "unknown" : "pin-required");
+                    synth.closeLiveSession();
+                    setWsWarm(false);
                   }}
                   placeholder="Enter PIN to unlock"
                   autoComplete="off"
@@ -700,7 +754,7 @@ export default function App() {
               </label>
               <label className="field">
                 Gemini Voice
-                <select value={geminiVoice} onChange={(e) => setGeminiVoice(e.target.value as GeminiVoiceName)}>
+                <select value={geminiVoice} onChange={(e) => { setGeminiVoice(e.target.value as GeminiVoiceName); synth.closeLiveSession(); setWsWarm(false); }}>
                   {GEMINI_VOICES.map((v) => <option key={v} value={v}>{GEMINI_VOICE_LABELS[v]}</option>)}
                 </select>
               </label>
@@ -709,10 +763,23 @@ export default function App() {
               <button
                 className="btn"
                 onClick={async () => {
+                  synth.unlockAudio();
                   setStatus(juliaPin.trim() ? "Checking PIN with julia-token worker…" : "Checking julia-token worker reachability…");
                   const res = await probeTokenWorker(workerUrl, juliaPin);
                   setWorkerState(res.state);
                   setStatus(res.message);
+                  if (res.state === "ready" && res.tokenResult) {
+                    const warmed = await synth.warmLiveSession({
+                      workerUrl,
+                      tokenResult: res.tokenResult,
+                      voiceName: geminiVoice,
+                      onStatus: setStatus,
+                    });
+                    setWsWarm(warmed);
+                  } else {
+                    synth.closeLiveSession();
+                    setWsWarm(false);
+                  }
                 }}
               >
                 {juliaPin.trim() ? "Unlock & Verify PIN" : "Check Worker"}
@@ -720,6 +787,11 @@ export default function App() {
               <span className={`pill ${workerState === "ready" ? "ready" : workerState === "offline" || workerState === "bad-pin" ? "offline" : "no-key"}`} aria-live="polite">
                 {WORKER_PILL[workerState]}
               </span>
+              {wsWarm && (
+                <span className="pill ready" data-testid="ws-warm-pill">
+                  Live WS Warm (0ms handshake)
+                </span>
+              )}
               <button className="btn primary" disabled={busy} onClick={() => void speakFailSafe()}>
                 Speak (Gemini Worker + Auto Fail-Safe)
               </button>

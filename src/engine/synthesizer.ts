@@ -1,6 +1,14 @@
 /** Browser-only $0 synthesis: Instant (Web Speech) and opt-in Kokoro-82M neural. */
 import type { SpeechPlan } from "./classifier";
-import { WorkerAudioError, requestJuliaWorker, synthesizeViaLiveWebSocket, type WebSocketCtor } from "./tokenWorker";
+import {
+  GeminiLiveSession,
+  WorkerAudioError,
+  pcm16BytesToFloat32,
+  requestJuliaWorker,
+  type TokenMintResult,
+  type VoiceLatencyMetrics,
+  type WebSocketCtor,
+} from "./tokenWorker";
 
 export type SynthMode = "instant" | "kokoro" | "gemini-proxy";
 
@@ -29,8 +37,10 @@ export interface SpeakResult {
   fallbackCode?: string;
   fallbackReason?: string;
   cooldownRemainingSec?: number;
-  /** Gemini model that produced the audio (from the proxy's X-Voice-Model header). */
+  /** Gemini model that produced the audio (from the proxy's X-Voice-Model header or Live session). */
   modelUsed?: string;
+  /** Measured end-to-end voice latency breakdown (Gemini Live worker path). */
+  latency?: VoiceLatencyMetrics;
 }
 
 export interface FailSafeOptions {
@@ -264,6 +274,158 @@ function startSpeechMeter(r?: ReactiveOptions): SpeechMeter {
   };
 }
 
+
+const nowMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+
+function getAudioContextCtor(): (typeof AudioContext) | null {
+  const g = globalThis as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+  return g.AudioContext ?? g.webkitAudioContext ?? null;
+}
+
+/**
+ * Gapless low-latency Web Audio PCM16 streaming player.
+ * Plays chunk #1 within milliseconds of arrival (no waiting for turnComplete or WAV Blob decode)
+ * while feeding an AnalyserNode for 60fps Egg Rig RMS lip-sync.
+ */
+class StreamingPcmPlayer {
+  private readonly ctx: AudioContext;
+  private readonly gain: GainNode;
+  private readonly analyser: AnalyserNode | null;
+  private readonly activeSources = new Set<AudioBufferSourceNode>();
+  private readonly reactive?: ReactiveOptions;
+  private readonly onFirstAudioPlay?: () => void;
+  private nextStartTime = 0;
+  private started = false;
+  private streamEnded = false;
+  private stopped = false;
+  private cancelRaf: () => void = () => {};
+  private resolveDone: (() => void) | null = null;
+  private readonly donePromise: Promise<void>;
+
+  constructor(
+    ctx: AudioContext,
+    volume: number,
+    opts?: { onAudioLevel?: AudioLevelFn; onSpeakingChange?: SpeakingChangeFn; onFirstAudioPlay?: () => void },
+  ) {
+    this.ctx = ctx;
+    this.reactive = opts && (opts.onAudioLevel || opts.onSpeakingChange) ? opts : undefined;
+    this.onFirstAudioPlay = opts?.onFirstAudioPlay;
+    this.gain = ctx.createGain();
+    this.gain.gain.value = clamp01(volume);
+    let analyser: AnalyserNode | null = null;
+    try {
+      if (typeof ctx.createAnalyser === "function") {
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        this.gain.connect(analyser);
+        analyser.connect(ctx.destination);
+      } else {
+        this.gain.connect(ctx.destination);
+      }
+    } catch {
+      analyser = null;
+      try { this.gain.connect(ctx.destination); } catch { /* ignore */ }
+    }
+    this.analyser = analyser;
+    this.donePromise = new Promise<void>((resolve) => {
+      this.resolveDone = resolve;
+    });
+  }
+
+  enqueuePcm16(pcm: Uint8Array, sampleRate: number): void {
+    if (this.stopped) return;
+    const samples = pcm16BytesToFloat32(pcm);
+    if (samples.length === 0) return;
+    const buffer = this.ctx.createBuffer(1, samples.length, sampleRate);
+    if (typeof buffer.copyToChannel === "function") {
+      buffer.copyToChannel(samples, 0);
+    } else {
+      buffer.getChannelData(0).set(samples);
+    }
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.gain);
+
+    if (!this.started) {
+      this.started = true;
+      void this.ctx.resume?.().catch(() => {});
+      this.startMeter();
+      this.onFirstAudioPlay?.();
+    }
+
+    const startAt = Math.max(this.ctx.currentTime + 0.01, this.nextStartTime);
+    this.nextStartTime = startAt + buffer.duration;
+    this.activeSources.add(source);
+    source.onended = () => {
+      this.activeSources.delete(source);
+      try { source.disconnect(); } catch { /* ignore */ }
+      this.maybeFinish();
+    };
+    source.start(startAt);
+  }
+
+  markStreamComplete(): void {
+    this.streamEnded = true;
+    this.maybeFinish();
+  }
+
+  waitUntilDone(): Promise<void> {
+    return this.donePromise;
+  }
+
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.cancelRaf();
+    for (const s of this.activeSources) {
+      try { s.onended = null; s.stop(); s.disconnect(); } catch { /* ignore */ }
+    }
+    this.activeSources.clear();
+    try { this.gain.disconnect(); } catch { /* ignore */ }
+    try { this.analyser?.disconnect(); } catch { /* ignore */ }
+    if (this.started && hasReactive(this.reactive)) {
+      this.reactive.onAudioLevel?.(0);
+      this.reactive.onSpeakingChange?.(false);
+    }
+    const r = this.resolveDone;
+    this.resolveDone = null;
+    r?.();
+  }
+
+  private startMeter(): void {
+    if (!hasReactive(this.reactive)) return;
+    const analyser = this.analyser;
+    const buf = analyser ? new Uint8Array(analyser.fftSize) : null;
+    const t0 = Date.now();
+    let smooth = 0;
+    this.reactive.onSpeakingChange?.(true);
+    const tick = () => {
+      if (this.stopped) return;
+      let target: number;
+      if (analyser && buf) {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const x = (buf[i] - 128) / 128;
+          sum += x * x;
+        }
+        target = clamp01(Math.sqrt(sum / buf.length) * 3.2);
+      } else {
+        target = speechEnvelope((Date.now() - t0) / 1000);
+      }
+      smooth += (target - smooth) * 0.55;
+      this.reactive?.onAudioLevel?.(clamp01(smooth));
+      this.cancelRaf = scheduleFrame(tick);
+    };
+    tick();
+  }
+
+  private maybeFinish(): void {
+    if (this.stopped || !this.streamEnded || this.activeSources.size > 0) return;
+    this.stop();
+  }
+}
+
 const KOKORO_CDN = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
 const KOKORO_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 
@@ -315,6 +477,11 @@ interface KokoroInstance {
 export class JuliaSynthesizer {
   private token = 0;
   private audio: HTMLAudioElement | null = null;
+  private audioCtx: AudioContext | null = null;
+  private activePlayer: StreamingPcmPlayer | null = null;
+  private liveSession: GeminiLiveSession | null = null;
+  private warmingSession: Promise<GeminiLiveSession | null> | null = null;
+  private activeTurnAbort: AbortController | null = null;
   private kokoro: KokoroInstance | null = null;
   private loading: Promise<boolean> | null = null;
   private cooldownUntil = 0;
@@ -324,11 +491,102 @@ export class JuliaSynthesizer {
     return this.kokoro !== null;
   }
 
+  /** Synchronously unlock/resume the shared AudioContext inside a click/submit gesture before any await. */
+  unlockAudio(): AudioContext | null {
+    const Ctx = getAudioContextCtor();
+    if (!Ctx) return null;
+    try {
+      if (!this.audioCtx || this.audioCtx.state === "closed") {
+        this.audioCtx = new Ctx();
+      }
+      if (this.audioCtx.state === "suspended") {
+        void this.audioCtx.resume?.().catch(() => {});
+      }
+      return this.audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  /** True when a persistent Gemini Live WebSocket session is open, setupComplete, and ready for 0ms handshake turns. */
+  isLiveSessionWarm(workerUrl?: string, voiceName?: GeminiVoiceName): boolean {
+    if (!this.liveSession || !this.liveSession.isReady()) return false;
+    if (workerUrl && voiceName) return this.liveSession.matches(workerUrl, voiceName);
+    return true;
+  }
+
+  /** Close any cached/warm Gemini Live WebSocket session (call on PIN/voice/worker change or unmount). */
+  closeLiveSession(): void {
+    this.warmingSession = null;
+    if (this.liveSession) {
+      this.liveSession.close();
+      this.liveSession = null;
+    }
+  }
+
+  /**
+   * Pre-warm a persistent Gemini Live WebSocket using a freshly minted ephemeral token
+   * (e.g. from probeTokenWorker on PIN unlock) so Turn 1 has 0ms token mint + 0ms WS handshake.
+   */
+  async warmLiveSession(opts: {
+    workerUrl: string;
+    tokenResult: TokenMintResult;
+    voiceName?: GeminiVoiceName;
+    timeoutMs?: number;
+    WebSocketImpl?: WebSocketCtor;
+    onStatus?: StatusFn;
+  }): Promise<boolean> {
+    const targetVoice = (opts.tokenResult.voiceName as GeminiVoiceName | undefined) ?? opts.voiceName ?? "Kore";
+    if (this.liveSession && this.liveSession.isReady() && this.liveSession.matches(opts.workerUrl, targetVoice)) {
+      return true;
+    }
+    this.closeLiveSession();
+    const session = new GeminiLiveSession({
+      workerUrl: opts.workerUrl,
+      wsUrl: opts.tokenResult.wsUrl,
+      model: opts.tokenResult.model,
+      voiceName: targetVoice,
+      expireTime: opts.tokenResult.expireTime,
+      WebSocketImpl: opts.WebSocketImpl,
+    });
+    const p = session
+      .connect(opts.timeoutMs ?? 12_000)
+      .then((ms) => {
+        if (this.warmingSession === p) {
+          this.liveSession = session;
+          opts.onStatus?.(`Gemini Live WebSocket warm (${ms}ms setup · 0ms handshake ready).`);
+          return session;
+        }
+        session.close();
+        return null;
+      })
+      .catch(() => {
+        session.close();
+        return null;
+      })
+      .finally(() => {
+        if (this.warmingSession === p) this.warmingSession = null;
+      });
+    this.warmingSession = p;
+    const ready = await p;
+    return ready !== null;
+  }
+
   /** Ends the live level meter of whatever is currently speaking (idempotent). */
   private endReactive: (() => void) | null = null;
 
   stop(): void {
     this.token++;
+    if (this.activeTurnAbort) {
+      const a = this.activeTurnAbort;
+      this.activeTurnAbort = null;
+      a.abort();
+    }
+    if (this.activePlayer) {
+      const p = this.activePlayer;
+      this.activePlayer = null;
+      p.stop();
+    }
     const end = this.endReactive;
     this.endReactive = null;
     end?.();
@@ -651,8 +909,8 @@ export class JuliaSynthesizer {
   }
 
   /**
-   * Speak via the PIN-gated Cloudflare token worker (julia-token) + Gemini Live WebSocket,
-   * with automatic Browser TTS fail-safe and cooldown circuit breaker on quota/429.
+   * Speak via the PIN-gated Cloudflare token worker (julia-token) + persistent streaming Gemini Live WebSocket,
+   * with immediate chunk-1 Web Audio playback, automatic Browser TTS fail-safe, and cooldown circuit breaker on 429.
    */
   async speakViaTokenWorkerWithFailSafe(
     plan: SpeechPlan,
@@ -661,26 +919,51 @@ export class JuliaSynthesizer {
       pin: string;
       voiceName?: GeminiVoiceName;
       timeoutMs?: number;
+      inputStartedAtMs?: number;
       simulateFailure?: "quota_exceeded";
       fetchImpl?: typeof fetch;
       WebSocketImpl?: WebSocketCtor;
       onStatus?: StatusFn;
       onAudioLevel?: AudioLevelFn;
       onSpeakingChange?: SpeakingChangeFn;
+      onFirstAudio?: (metrics: VoiceLatencyMetrics) => void;
+      onFallbackStart?: (code: string, reason: string) => void;
     },
   ): Promise<SpeakResult> {
     const onStatus = opts.onStatus ?? (() => {});
+    const voiceName = opts.voiceName ?? "Kore";
+    const callStartMs = opts.inputStartedAtMs ?? nowMs();
+    const ctx = this.unlockAudio();
+
     this.stop();
     const my = this.token;
 
     const fallbackToBrowser = async (code: string, reason: string, cooldownSec = 0): Promise<SpeakResult> => {
       if (cooldownSec > 0) this.cooldownUntil = Date.now() + cooldownSec * 1000;
-      onStatus(`Fail-Safe Active â†’ Browser TTS (${reason})`);
+      opts.onFallbackStart?.(code, reason);
+      onStatus(`Fail-Safe Active → Browser TTS (${reason})`);
+      const ttfaMs = Math.max(0, Math.round(nowMs() - callStartMs));
       await this.speakInstant(plan, onStatus, {
         onAudioLevel: opts.onAudioLevel,
         onSpeakingChange: opts.onSpeakingChange,
       });
-      return { engineUsed: "browser-fallback", fallbackTriggered: true, fallbackCode: code, fallbackReason: reason };
+      return {
+        engineUsed: "browser-fallback",
+        fallbackTriggered: true,
+        fallbackCode: code,
+        fallbackReason: reason,
+        latency: {
+          ttfaMs,
+          tokenMintMs: 0,
+          wsConnectMs: 0,
+          promptToFirstAudioMs: 0,
+          streamCompleteMs: ttfaMs,
+          streamingSavedMs: 0,
+          chunksReceived: 0,
+          sessionReused: false,
+          playbackMode: "browser-fallback",
+        },
+      };
     };
 
     if (opts.simulateFailure === "quota_exceeded") {
@@ -694,60 +977,243 @@ export class JuliaSynthesizer {
 
     let objectUrl: string | null = null;
     try {
-      onStatus("Unlocking Gemini Live via PIN-gated workerâ€¦");
-      const workerRes = await requestJuliaWorker({
-        workerUrl: opts.workerUrl,
-        pin: opts.pin,
-        text: plan.text,
-        voiceName: opts.voiceName ?? "Kore",
-        geminiDirective: plan.geminiDirective,
-        timeoutMs: opts.timeoutMs ?? 12_000,
-        fetchImpl: opts.fetchImpl,
-      });
-      if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+      // If a PIN-unlock pre-warm is currently completing, join it instead of minting a duplicate token.
+      if (this.warmingSession) {
+        await this.warmingSession;
+        if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+      }
 
-      let audioBlob: Blob;
-      if (workerRes.kind === "audio") {
-        audioBlob = workerRes.blob;
-      } else {
-        onStatus("Connecting Gemini Live audio streamâ€¦");
-        const live = await synthesizeViaLiveWebSocket({
+      let tokenMintMs = 0;
+      let wsConnectMs = 0;
+      let sessionReused = false;
+      let session: GeminiLiveSession | null = null;
+
+      const openFreshSession = async (): Promise<
+        { kind: "audio"; blob: Blob; model?: string } | { kind: "session"; session: GeminiLiveSession }
+      > => {
+        onStatus("Unlocking Gemini Live via PIN-gated worker…");
+        const tMint = nowMs();
+        const workerRes = await requestJuliaWorker({
+          workerUrl: opts.workerUrl,
+          pin: opts.pin,
+          text: plan.text,
+          voiceName,
+          geminiDirective: plan.geminiDirective,
+          timeoutMs: opts.timeoutMs ?? 12_000,
+          fetchImpl: opts.fetchImpl,
+        });
+        tokenMintMs = Math.max(0, Math.round(nowMs() - tMint));
+        if (workerRes.kind === "audio") {
+          return { kind: "audio", blob: workerRes.blob, model: workerRes.model };
+        }
+        onStatus("Connecting Gemini Live audio stream…");
+        this.closeLiveSession();
+        const fresh = new GeminiLiveSession({
+          workerUrl: opts.workerUrl,
           wsUrl: workerRes.wsUrl,
           model: workerRes.model,
-          text: plan.text,
-          geminiDirective: plan.geminiDirective,
-          voiceName: (workerRes.voiceName as GeminiVoiceName | undefined) ?? opts.voiceName ?? "Kore",
-          timeoutMs: opts.timeoutMs ?? 15_000,
+          voiceName: (workerRes.voiceName as GeminiVoiceName | undefined) ?? voiceName,
+          expireTime: workerRes.expireTime,
           WebSocketImpl: opts.WebSocketImpl,
         });
+        wsConnectMs = await fresh.connect(opts.timeoutMs ?? 12_000);
+        this.liveSession = fresh;
+        return { kind: "session", session: fresh };
+      };
+
+      if (this.liveSession && this.liveSession.isReady() && this.liveSession.matches(opts.workerUrl, voiceName)) {
+        session = this.liveSession;
+        sessionReused = true;
+        onStatus(`Streaming via warm Gemini Live WS (${voiceName})…`);
+      } else {
+        const opened = await openFreshSession();
         if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
-        audioBlob = new Blob([live.wav.buffer as ArrayBuffer], { type: "audio/wav" });
+        if (opened.kind === "audio") {
+          objectUrl = URL.createObjectURL(opened.blob);
+          const playUrl = objectUrl;
+          const ttfaMs = Math.max(0, Math.round(nowMs() - callStartMs));
+          const directMetrics: VoiceLatencyMetrics = {
+            ttfaMs,
+            tokenMintMs,
+            wsConnectMs: 0,
+            promptToFirstAudioMs: 0,
+            streamCompleteMs: ttfaMs,
+            streamingSavedMs: 0,
+            chunksReceived: 1,
+            sessionReused: false,
+            playbackMode: "wav-blob",
+          };
+          opts.onFirstAudio?.(directMetrics);
+          onStatus(`Gemini audio (${voiceName}) playing…`);
+          let stopMeter: () => void = () => {};
+          try {
+            await new Promise<void>((resolve, reject) => {
+              const a = new Audio(playUrl);
+              this.audio = a;
+              a.volume = plan.profile.prosody.volume;
+              a.onended = () => resolve();
+              a.onerror = () => reject(new WorkerAudioError("upstream_error", "Audio playback failed."));
+              a.onpause = () => resolve();
+              stopMeter = startAudioMeter(a, {
+                onAudioLevel: opts.onAudioLevel,
+                onSpeakingChange: opts.onSpeakingChange,
+              });
+              this.endReactive = stopMeter;
+              a.play().catch((err) => reject(err));
+            });
+          } finally {
+            stopMeter();
+          }
+          if (my === this.token) onStatus("Done (real Gemini audio).");
+          return { engineUsed: "gemini", fallbackTriggered: false, modelUsed: opened.model, latency: directMetrics };
+        }
+        session = opened.session;
       }
 
-      objectUrl = URL.createObjectURL(audioBlob);
-      const playUrl = objectUrl;
-      onStatus(`Gemini Live audio (${opts.voiceName ?? "Kore"}) playingâ€¦`);
-      let stopMeter: () => void = () => {};
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const a = new Audio(playUrl);
-          this.audio = a;
-          a.volume = plan.profile.prosody.volume;
-          a.onended = () => resolve();
-          a.onerror = () => reject(new WorkerAudioError("upstream_error", "Audio playback failed."));
-          a.onpause = () => resolve();
-          stopMeter = startAudioMeter(a, {
+      // Run the Live turn (streaming chunk #1 immediately to Web Audio if AudioContext is available).
+      // If a cached idle warm socket had been dropped by the server before emitting chunk #1, reconnect ONCE cleanly.
+      const runTurnOnSession = async (activeSession: GeminiLiveSession): Promise<SpeakResult> => {
+        const turnAbort = new AbortController();
+        this.activeTurnAbort = turnAbort;
+        let firstAudioAtMs: number | null = null;
+        let receivedAnyChunk = false;
+
+        let player: StreamingPcmPlayer | null = null;
+        if (ctx) {
+          player = new StreamingPcmPlayer(ctx, plan.profile.prosody.volume, {
             onAudioLevel: opts.onAudioLevel,
             onSpeakingChange: opts.onSpeakingChange,
+            onFirstAudioPlay: () => {
+              if (my !== this.token) return;
+              firstAudioAtMs = nowMs();
+              const ttfaMs = Math.max(0, Math.round(firstAudioAtMs - callStartMs));
+              onStatus(`Gemini Live streaming (${voiceName} · ${ttfaMs}ms TTFA)…`);
+              opts.onFirstAudio?.({
+                ttfaMs,
+                tokenMintMs,
+                wsConnectMs,
+                promptToFirstAudioMs: Math.max(0, ttfaMs - tokenMintMs - wsConnectMs),
+                streamCompleteMs: ttfaMs,
+                streamingSavedMs: 0,
+                chunksReceived: 1,
+                sessionReused,
+                playbackMode: "webaudio-stream",
+              });
+            },
           });
-          this.endReactive = stopMeter;
-          a.play().catch((err) => reject(err));
-        });
-      } finally {
-        stopMeter();
+          this.activePlayer = player;
+        }
+
+        try {
+          const turn = await activeSession.speakTurn({
+            text: plan.text,
+            geminiDirective: plan.geminiDirective,
+            timeoutMs: opts.timeoutMs ?? 15_000,
+            collectWav: !player,
+            signal: turnAbort.signal,
+            onAudioChunk: (pcm, rate) => {
+              if (my !== this.token) return;
+              receivedAnyChunk = true;
+              player?.enqueuePcm16(pcm, rate);
+            },
+          });
+          if (this.activeTurnAbort === turnAbort) this.activeTurnAbort = null;
+          if (my !== this.token) {
+            player?.stop();
+            return { engineUsed: "gemini", fallbackTriggered: false };
+          }
+
+          if (player) {
+            const streamCompleteMs = Math.max(0, Math.round(nowMs() - callStartMs));
+            const ttfaMs = firstAudioAtMs !== null
+              ? Math.max(0, Math.round(firstAudioAtMs - callStartMs))
+              : streamCompleteMs;
+            const metrics: VoiceLatencyMetrics = {
+              ttfaMs,
+              tokenMintMs,
+              wsConnectMs,
+              promptToFirstAudioMs: turn.promptToFirstAudioMs,
+              streamCompleteMs,
+              streamingSavedMs: Math.max(0, streamCompleteMs - ttfaMs),
+              chunksReceived: turn.chunksReceived,
+              sessionReused,
+              playbackMode: "webaudio-stream",
+            };
+            player.markStreamComplete();
+            await player.waitUntilDone();
+            if (this.activePlayer === player) this.activePlayer = null;
+            if (my === this.token) {
+              onStatus(`Done (Gemini Live · ${ttfaMs}ms TTFA${sessionReused ? " · warm WS" : ""}).`);
+            }
+            return { engineUsed: "gemini", fallbackTriggered: false, modelUsed: turn.model, latency: metrics };
+          }
+
+          // Fallback path when AudioContext is unavailable (e.g. jsdom unit tests): WAV Blob + HTMLAudioElement
+          const wav = turn.wav ?? new Uint8Array(0);
+          const audioBlob = new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" });
+          objectUrl = URL.createObjectURL(audioBlob);
+          const playUrl = objectUrl;
+          const ttfaMs = Math.max(0, Math.round(nowMs() - callStartMs));
+          const metrics: VoiceLatencyMetrics = {
+            ttfaMs,
+            tokenMintMs,
+            wsConnectMs,
+            promptToFirstAudioMs: turn.promptToFirstAudioMs,
+            streamCompleteMs: ttfaMs,
+            streamingSavedMs: 0,
+            chunksReceived: turn.chunksReceived,
+            sessionReused,
+            playbackMode: "wav-blob",
+          };
+          opts.onFirstAudio?.(metrics);
+          onStatus(`Gemini Live audio (${voiceName}) playing…`);
+          let stopMeter: () => void = () => {};
+          try {
+            await new Promise<void>((resolve, reject) => {
+              const a = new Audio(playUrl);
+              this.audio = a;
+              a.volume = plan.profile.prosody.volume;
+              a.onended = () => resolve();
+              a.onerror = () => reject(new WorkerAudioError("upstream_error", "Audio playback failed."));
+              a.onpause = () => resolve();
+              stopMeter = startAudioMeter(a, {
+                onAudioLevel: opts.onAudioLevel,
+                onSpeakingChange: opts.onSpeakingChange,
+              });
+              this.endReactive = stopMeter;
+              a.play().catch((err) => reject(err));
+            });
+          } finally {
+            stopMeter();
+          }
+          if (my === this.token) onStatus("Done (real Gemini audio).");
+          return { engineUsed: "gemini", fallbackTriggered: false, modelUsed: turn.model, latency: metrics };
+        } catch (err) {
+          if (this.activeTurnAbort === turnAbort) this.activeTurnAbort = null;
+          player?.stop();
+          if (this.activePlayer === player) this.activePlayer = null;
+          (err as { __receivedAnyChunk?: boolean }).__receivedAnyChunk = receivedAnyChunk;
+          throw err;
+        }
+      };
+
+      try {
+        return await runTurnOnSession(session);
+      } catch (err) {
+        if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+        const hadAudio = Boolean((err as { __receivedAnyChunk?: boolean })?.__receivedAnyChunk);
+        if (sessionReused && !hadAudio && err instanceof WorkerAudioError && err.code === "ws_error") {
+          // Idle cached WS closed server-side before returning any chunk: transparently open ONE fresh session.
+          this.closeLiveSession();
+          sessionReused = false;
+          const reopened = await openFreshSession();
+          if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
+          if (reopened.kind === "session") {
+            return await runTurnOnSession(reopened.session);
+          }
+        }
+        throw err;
       }
-      if (my === this.token) onStatus("Done (real Gemini audio).");
-      return { engineUsed: "gemini", fallbackTriggered: false };
     } catch (e) {
       if (my !== this.token) return { engineUsed: "gemini", fallbackTriggered: false };
       if (e instanceof WorkerAudioError) {
