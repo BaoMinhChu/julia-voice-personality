@@ -19,3 +19,5 @@ export interface VoiceProxyServer {
   address(): { port: number } | string | null;
 }
 export declare function createVoiceProxyServer(options?: VoiceProxyOptions): VoiceProxyServer;
+
+export function readSecretEnv(env: Record<string, string | undefined> | undefined, name: string, readFile?: (p: string, enc: string) => string): string;

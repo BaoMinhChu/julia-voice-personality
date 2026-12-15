@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PROXY_URL, JuliaSynthesizer, buildSpeechPlan, resolveInitialProxyUrl, sanitizeProxyUrl } from "..";
-import { createVoiceProxyServer, pcm16ToWav, redactSecret, type VoiceProxyOptions } from "../../../server/voice-proxy.mjs";
+import { createVoiceProxyServer, pcm16ToWav, readSecretEnv, redactSecret, type VoiceProxyOptions } from "../../../server/voice-proxy.mjs";
 import { verifyProxy } from "../../../server/verify-proxy.mjs";
 
 const KEY = "AIzaSyFAKEKEYFORTESTING0123456789abcd";
@@ -478,5 +478,18 @@ describe("sanitizeProxyUrl & resolveInitialProxyUrl (cloud-first zero-secret URL
       proxyUrl: DEFAULT_PROXY_URL,
       autoCheck: false,
     });
+  });
+});
+
+
+describe("readSecretEnv (locked-file secret storage support)", () => {
+  it("reads trimmed secret from *_FILE when env var is unset and never throws on missing file", () => {
+    const fakeRead = (p: string) => {
+      if (p === "/run/secrets/gemini_api_key") return `  ${KEY}\n`;
+      throw new Error("ENOENT");
+    };
+    expect(readSecretEnv({ GEMINI_API_KEY_FILE: "/run/secrets/gemini_api_key" }, "GEMINI_API_KEY", fakeRead)).toBe(KEY);
+    expect(readSecretEnv({ GEMINI_API_KEY: "direct-val", GEMINI_API_KEY_FILE: "/run/secrets/gemini_api_key" }, "GEMINI_API_KEY", fakeRead)).toBe("direct-val");
+    expect(readSecretEnv({ GEMINI_API_KEY_FILE: "/run/secrets/missing" }, "GEMINI_API_KEY", fakeRead)).toBe("");
   });
 });

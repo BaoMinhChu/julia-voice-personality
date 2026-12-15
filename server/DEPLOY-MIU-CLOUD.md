@@ -7,8 +7,8 @@ The Gemini key lives only in the server environment. It never goes in the repo, 
 
 | Variable | Purpose |
 | --- | --- |
-| `GEMINI_API_KEY` | Google AI Studio key (server only) |
-| `VOICE_PROXY_TOKEN` | Bearer token the client must send (recommended on any public host) |
+| `GEMINI_API_KEY` / `GEMINI_API_KEY_FILE` | Google AI Studio free-tier key (server env or locked `chmod 600` secret file) |
+| `VOICE_PROXY_TOKEN` / `VOICE_PROXY_TOKEN_FILE` | Bearer token the client must send (server env or locked secret file; recommended on any public host) |
 | `ALLOWED_ORIGINS` | Extra CORS origins, comma separated (Pages origin is built in) |
 | `HOST` / `PORT` | Default `127.0.0.1` / `8787` (Docker sets `0.0.0.0`) |
 | `GEMINI_TTS_MODEL`, `GEMINI_TTS_FALLBACK_MODEL` | Optional overrides |

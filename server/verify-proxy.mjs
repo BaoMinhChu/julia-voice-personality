@@ -2,7 +2,7 @@
 // Usage: VOICE_PROXY_URL=https://... VOICE_PROXY_TOKEN=... node server/verify-proxy.mjs --speak
 // The token is only ever sent as a Bearer header; it is never printed or returned.
 import { pathToFileURL } from "node:url";
-import { redactSecret } from "./voice-proxy.mjs";
+import { readSecretEnv, redactSecret } from "./voice-proxy.mjs";
 
 const ascii = (bytes, from, to) => String.fromCharCode(...bytes.slice(from, to));
 
@@ -119,7 +119,7 @@ export async function verifyProxy({
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const result = await verifyProxy({
     proxyUrl: process.env.VOICE_PROXY_URL || "http://127.0.0.1:8787",
-    proxyToken: process.env.VOICE_PROXY_TOKEN || "",
+    proxyToken: readSecretEnv(process.env, "VOICE_PROXY_TOKEN"),
     origin: process.env.ORIGIN || "https://baominhchu.github.io",
     speak: process.argv.includes("--speak"),
   });

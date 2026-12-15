@@ -1,6 +1,7 @@
 // Server-side-only Gemini TTS proxy. Zero dependencies (Node 22+).
 // The Google AI Studio key lives ONLY in this process's environment (GEMINI_API_KEY).
 // It is sent to Google in the x-goog-api-key header, never in a URL, and is never logged or returned.
+import fs from "node:fs";
 import http from "node:http";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -44,6 +45,19 @@ export function pcm16ToWav(pcmBuffer, sampleRate = 24000) {
 }
 
 /** Replace the configured secret and anything shaped like a Google API key. */
+/** Read a server-only secret from an env var or a locked *_FILE path (trimmed, never logged). */
+export function readSecretEnv(env, name, readFile = fs.readFileSync) {
+  const direct = String(env?.[name] ?? "").trim();
+  if (direct) return direct;
+  const filePath = String(env?.[`${name}_FILE`] ?? "").trim();
+  if (!filePath) return "";
+  try {
+    return String(readFile(filePath, "utf8")).trim();
+  } catch {
+    return "";
+  }
+}
+
 export function redactSecret(text, secret) {
   let out = String(text ?? "");
   if (secret) out = out.split(secret).join("[REDACTED]");
@@ -96,8 +110,8 @@ function readJson(req) {
 
 export function createVoiceProxyServer(options = {}) {
   const env = process.env;
-  const apiKey = options.apiKey ?? env.GEMINI_API_KEY ?? "";
-  const proxyToken = options.proxyToken ?? env.VOICE_PROXY_TOKEN ?? "";
+  const apiKey = options.apiKey ?? readSecretEnv(env, "GEMINI_API_KEY");
+  const proxyToken = options.proxyToken ?? readSecretEnv(env, "VOICE_PROXY_TOKEN");
   const model = options.model ?? env.GEMINI_TTS_MODEL ?? DEFAULT_MODEL;
   // Set to "" to disable the 404 fallback.
   const fallbackModel = String(options.fallbackModel ?? env.GEMINI_TTS_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL).trim();
@@ -280,7 +294,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   server.listen(port, host, () => {
     const model = process.env.GEMINI_TTS_MODEL ?? DEFAULT_MODEL;
     console.log(
-      `voice-proxy listening host=${host} port=${port} model=${model} keyConfigured=${Boolean(process.env.GEMINI_API_KEY)} authRequired=${Boolean(process.env.VOICE_PROXY_TOKEN)}`,
+      `voice-proxy listening host=${host} port=${port} model=${model} keyConfigured=${Boolean(readSecretEnv(process.env, "GEMINI_API_KEY"))} authRequired=${Boolean(readSecretEnv(process.env, "VOICE_PROXY_TOKEN"))}`,
     );
   });
   for (const sig of ["SIGTERM", "SIGINT"]) {
