@@ -108,13 +108,14 @@ function readJson(req) {
   });
 }
 
-export function createVoiceProxyServer(options = {}) {
+export function createVoiceProxyHandler(options = {}) {
   const env = process.env;
   const apiKey = options.apiKey ?? readSecretEnv(env, "GEMINI_API_KEY");
   const proxyToken = options.proxyToken ?? readSecretEnv(env, "VOICE_PROXY_TOKEN");
   const model = options.model ?? env.GEMINI_TTS_MODEL ?? DEFAULT_MODEL;
   // Set to "" to disable the 404 fallback.
   const fallbackModel = String(options.fallbackModel ?? env.GEMINI_TTS_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL).trim();
+  const basePath = String(options.basePath ?? env.VOICE_PROXY_BASE_PATH ?? "").trim().replace(/\/+$/, "");
   const extraOrigins = (options.allowedOrigins ?? (env.ALLOWED_ORIGINS ?? "").split(","))
     .map((s) => String(s).trim())
     .filter(Boolean);
@@ -239,7 +240,7 @@ export function createVoiceProxyServer(options = {}) {
     });
   }
 
-  return http.createServer(async (req, res) => {
+  return async function voiceProxyHandler(req, res) {
     const origin = req.headers.origin;
     const cors = {};
     if (origin) {
@@ -251,7 +252,10 @@ export function createVoiceProxyServer(options = {}) {
       cors.Vary = "Origin";
     }
     try {
-      const path = (req.url ?? "").split("?")[0];
+      let path = (req.url ?? "").split("?")[0];
+      if (basePath && (path === basePath || path.startsWith(`${basePath}/`))) {
+        path = path.slice(basePath.length) || "/";
+      }
       if (req.method === "OPTIONS") {
         send(res, 204, "", {
           ...cors,
@@ -284,7 +288,11 @@ export function createVoiceProxyServer(options = {}) {
       if (e instanceof HttpError && e.retryAfterSec) out.retryAfterSec = e.retryAfterSec;
       if (!res.headersSent) send(res, status, out, cors);
     }
-  });
+  };
+}
+
+export function createVoiceProxyServer(options = {}) {
+  return http.createServer(createVoiceProxyHandler(options));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -1,7 +1,7 @@
 # Build from the repo root: docker build -f server/Dockerfile -t julia-voice-proxy .
 FROM node:22-alpine
 WORKDIR /app
-COPY server/voice-proxy.mjs server/verify-proxy.mjs ./server/
+COPY server/voice-proxy.mjs server/verify-proxy.mjs server/miu-connector-launch.mjs ./server/
 ENV HOST=0.0.0.0 PORT=8787
 USER node
 EXPOSE 8787

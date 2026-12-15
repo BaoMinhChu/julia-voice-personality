@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "proxy": "node server/voice-proxy.mjs",
-    "verify:proxy": "node server/verify-proxy.mjs"
+    "verify:proxy": "node server/verify-proxy.mjs",
+    "proxy:preflight": "node server/miu-connector-launch.mjs --preflight-only",
+    "proxy:launch": "node server/miu-connector-launch.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

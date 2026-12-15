@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PROXY_URL, JuliaSynthesizer, buildSpeechPlan, resolveInitialProxyUrl, sanitizeProxyUrl } from "..";
 import { createVoiceProxyServer, pcm16ToWav, readSecretEnv, redactSecret, type VoiceProxyOptions } from "../../../server/voice-proxy.mjs";
 import { verifyProxy } from "../../../server/verify-proxy.mjs";
+import { inspectAvailableModels, preflightGeminiKey } from "../../../server/miu-connector-launch.mjs";
 
 const KEY = "AIzaSyFAKEKEYFORTESTING0123456789abcd";
 const ascii = (b: Uint8Array, from: number, to: number) => String.fromCharCode(...b.slice(from, to));
@@ -491,5 +492,68 @@ describe("readSecretEnv (locked-file secret storage support)", () => {
     expect(readSecretEnv({ GEMINI_API_KEY_FILE: "/run/secrets/gemini_api_key" }, "GEMINI_API_KEY", fakeRead)).toBe(KEY);
     expect(readSecretEnv({ GEMINI_API_KEY: "direct-val", GEMINI_API_KEY_FILE: "/run/secrets/gemini_api_key" }, "GEMINI_API_KEY", fakeRead)).toBe("direct-val");
     expect(readSecretEnv({ GEMINI_API_KEY_FILE: "/run/secrets/missing" }, "GEMINI_API_KEY", fakeRead)).toBe("");
+  });
+});
+
+
+describe("Miu connector launch path (basePath mounting & model preflight)", () => {
+  it("mounts /health and /api/speak under basePath and passes verifyProxy --speak", async () => {
+    const calls: Call[] = [];
+    const base = await start({
+      apiKey: KEY,
+      proxyToken: "connector-tok",
+      basePath: "/julia-voice/",
+      fetchImpl: mockFetch({ body: okBody }, calls),
+    });
+    const res = await verifyProxy({
+      proxyUrl: `${base}/julia-voice`,
+      proxyToken: "connector-tok",
+      speak: true,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.health?.keyConfigured).toBe(true);
+    expect(res.corsOk).toBe(true);
+    expect(res.authGateOk).toBe(true);
+    expect(res.speakProof?.validWavHeader).toBe(true);
+    expect(res.speakProof?.wavBytes).toBe(44 + pcm.length);
+  });
+
+  it("inspectAvailableModels selects preferred TTS model and lists Live models cleanly", () => {
+    const picked = inspectAvailableModels({
+      models: [
+        { name: "models/gemini-4-live" },
+        { name: "models/gemini-3.8-live" },
+        { name: "models/gemini-3.8-flash-lite-tts" },
+        { name: "models/gemini-3.8-flash-tts" },
+      ],
+    });
+    expect(picked.totalModels).toBe(4);
+    expect(picked.selectedTtsModel).toBe("gemini-3.8-flash-tts");
+    expect(picked.fallbackTtsModel).toBe("gemini-3.8-flash-lite-tts");
+    expect(picked.availableLiveModels).toEqual(["gemini-4-live", "gemini-3.8-live"]);
+  });
+
+  it("preflightGeminiKey sends key in header only and redacts errors", async () => {
+    const seen: Array<{ url: string; headerKey?: string }> = [];
+    const okRes = await preflightGeminiKey({
+      apiKey: KEY,
+      fetchImpl: (async (url: string, init?: RequestInit) => {
+        const h = init?.headers as Record<string, string>;
+        seen.push({ url, headerKey: h?.["x-goog-api-key"] });
+        return new Response(JSON.stringify({ models: [{ name: "models/gemini-3.8-flash-tts" }, { name: "models/gemini-4-live" }] }), { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.selectedTtsModel).toBe("gemini-3.8-flash-tts");
+    expect(seen[0].url).not.toContain(KEY);
+    expect(seen[0].headerKey).toBe(KEY);
+
+    const errRes = await preflightGeminiKey({
+      apiKey: KEY,
+      fetchImpl: (async () => new Response(`bad key ${KEY}`, { status: 403 })) as unknown as typeof fetch,
+    });
+    expect(errRes.ok).toBe(false);
+    expect(errRes.error).not.toContain(KEY);
+    expect(errRes.error).toContain("[REDACTED]");
   });
 });

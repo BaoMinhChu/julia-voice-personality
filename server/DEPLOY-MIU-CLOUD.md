@@ -92,3 +92,35 @@ https://baominhchu.github.io/julia-voice-personality/?proxy=https://<miu-cloud-h
 - Enter `VOICE_PROXY_TOKEN` only in the password input field (never in the URL, chat, repo, or logs).
 - Browser TTS fail-safe remains armed automatically on any 429 / quota / network error; free-tier cap stays at `3 RPM / 40 RPD` with zero billing.
 - Note: The animated Egg rig is **Julia's chosen form** (not Sir's design).
+
+## Miu Connector Launch Path (Recommended)
+
+### Path A: Mount inside Miu's existing HTTPS cloud connector (zero extra port/TLS cert)
+
+```js
+import { createVoiceProxyHandler } from "./server/voice-proxy.mjs";
+
+const voiceHandler = createVoiceProxyHandler({ basePath: "/julia-voice" });
+// Route /julia-voice/health and /julia-voice/api/speak (works with raw Node http or Express app.use)
+if (req.url?.startsWith("/julia-voice")) return voiceHandler(req, res);
+```
+
+### Path B: One-command standalone launch with automatic TTS model preflight
+
+```sh
+# 1. Read-only model preflight (0 audio quota used, zero keys printed)
+GEMINI_API_KEY_FILE=/path/to/locked-key node server/miu-connector-launch.mjs --preflight-only
+
+# 2. Launch with auto-selected free-tier TTS model (optional VOICE_PROXY_BASE_PATH=/julia-voice)
+HOST=0.0.0.0 PORT=8787 GEMINI_API_KEY_FILE=/path/to/locked-key VOICE_PROXY_TOKEN_FILE=/path/to/locked-token \
+  node server/miu-connector-launch.mjs
+```
+
+Then run the 1-call WAV proof and open Pages:
+
+```sh
+VOICE_PROXY_URL=https://<miu-host>/julia-voice VOICE_PROXY_TOKEN_FILE=/path/to/locked-token \
+  node server/verify-proxy.mjs --speak
+```
+
+Live URL: `https://baominhchu.github.io/julia-voice-personality/?proxy=https://<miu-host>/julia-voice`
