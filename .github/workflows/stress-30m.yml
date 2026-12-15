@@ -1,0 +1,50 @@
+name: Julia Voice 30-Minute Continuous Stress Test (Mocked / Zero Quota)
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_sec:
+        description: "Continuous stress duration in seconds (default 1800 = 30 min)"
+        required: false
+        default: "1800"
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/stress-30m.yml"
+      - "scripts/stress-30m.py"
+
+permissions:
+  contents: read
+
+jobs:
+  stress-30m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip playwright
+          playwright install --with-deps chromium
+      - name: Run 30-minute continuous mocked Chromium CDP stress test
+        run: |
+          DUR="${{ inputs.duration_sec || '1800' }}"
+          python scripts/stress-30m.py \
+            --duration-sec "$DUR" \
+            --interval-sec 5.0 \
+            --sample-every-sec 60 \
+            --report stress-30m-report.json \
+            --progress stress-30m-progress.jsonl
+      - name: Upload 30-minute stress report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: julia-voice-stress-30m-report
+          path: |
+            stress-30m-report.json
+            stress-30m-progress.jsonl
