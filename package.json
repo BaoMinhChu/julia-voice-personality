@@ -11,7 +11,9 @@
     "proxy": "node server/voice-proxy.mjs",
     "verify:proxy": "node server/verify-proxy.mjs",
     "proxy:preflight": "node server/miu-connector-launch.mjs --preflight-only",
-    "proxy:launch": "node server/miu-connector-launch.mjs"
+    "proxy:launch": "node server/miu-connector-launch.mjs",
+    "loop:card": "node auto-continue/cli.mjs --continue-card",
+    "loop:proof": "node auto-continue/cli.mjs --live-proof"
   },
   "dependencies": {
     "react": "^19.0.0",
