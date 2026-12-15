@@ -9,7 +9,8 @@ import {
   JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   JuliaSynthesizer,
-  PERSONALITY_TEST_PROMPTS,
+  CORE_PERSONALITY_SCENARIOS,
+  EXTRA_EMOTION_PROMPTS,
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
   checkGeminiProxyHealth,
@@ -554,9 +555,24 @@ export default function App() {
             </button>
           </form>
 
-          <span className="latency-title">Personality Test: one tap</span>
+          <span className="latency-title">Personality Test: 4 Scenarios</span>
+          <div className="chips" role="group" aria-label="Personality Test 4 Scenarios" data-testid="personality-scenarios">
+            {CORE_PERSONALITY_SCENARIOS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="chip prompt on"
+                data-testid={`scenario-chip-${p.id}`}
+                title={p.userText}
+                onClick={() => void runDemo(p.userText)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <span className="latency-title">More emotion prompts</span>
           <div className="chips" role="group" aria-label="Personality Test prompts">
-            {PERSONALITY_TEST_PROMPTS.map((p) => (
+            {EXTRA_EMOTION_PROMPTS.map((p) => (
               <button key={p.id} type="button" className="chip prompt" title={p.userText} onClick={() => void runDemo(p.userText)}>
                 {p.label}
               </button>

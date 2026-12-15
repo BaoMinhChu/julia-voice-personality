@@ -8,17 +8,55 @@ export interface PersonalityPrompt {
   label: string;
   userText: string;
   expectedEmotion: EmotionId;
+  category?: "scenario" | "emotion";
 }
 
-/** Seven one-tap prompts for the pitch. Personal only: no work terms, no invented facts. */
+/** The 4 core Personality Test scenarios for Julia's 17:00 dry run and 18:00 Sir pitch. Personal only. */
+export const CORE_PERSONALITY_SCENARIOS: PersonalityPrompt[] = [
+  {
+    id: "professional",
+    label: "Professional",
+    userText: "Give me a brief status update and the top priority next, please.",
+    expectedEmotion: "composed",
+    category: "scenario",
+  },
+  {
+    id: "casual",
+    label: "Casual",
+    userText: "Hey Julia, grabbing coffee and checking in — rough morning, need a quick breather.",
+    expectedEmotion: "warm",
+    category: "scenario",
+  },
+  {
+    id: "difficult",
+    label: "Difficult",
+    userText: "Everything is behind schedule, I feel stuck, and I'm worried this deadline will slip.",
+    expectedEmotion: "concerned",
+    category: "scenario",
+  },
+  {
+    id: "professional-sarcasm",
+    label: "Professional Sarcasm",
+    userText: "Are you done yet? Actually redo it. Wait, change it back. Are you done yet?",
+    expectedEmotion: "amused",
+    category: "scenario",
+  },
+];
+
+/** Extra one-tap emotion prompts covering all six pitch emotions. Personal only: no work terms, no invented facts. */
+export const EXTRA_EMOTION_PROMPTS: PersonalityPrompt[] = [
+  { id: "celebrate", label: "Celebrate a win", userText: "I finally shipped the egg animation!", expectedEmotion: "celebrating", category: "emotion" },
+  { id: "tease", label: "Tease Siri", userText: "Be honest, are you better than Siri? Go on, roast her a little.", expectedEmotion: "amused", category: "emotion" },
+  { id: "alert", label: "Raise an alarm", userText: "Urgent: my build is broken and I need you to stop me before I push.", expectedEmotion: "alert", category: "emotion" },
+  { id: "plan", label: "Ask for the plan", userText: "What's the plan, and what should be my top priority next?", expectedEmotion: "composed", category: "emotion" },
+  { id: "warm", label: "Check in", userText: "Morning Julia, I'm a bit tired today. Thanks for being here.", expectedEmotion: "warm", category: "emotion" },
+  { id: "worry", label: "Share a worry", userText: "I'm worried I'll slip past my deadline and I feel stuck.", expectedEmotion: "concerned", category: "emotion" },
+];
+
+/** All 10 one-tap prompts (4 core scenarios + 6 emotion prompts). Personal only. */
 export const PERSONALITY_TEST_PROMPTS: PersonalityPrompt[] = [
-  { id: "celebrate", label: "Celebrate a win", userText: "I finally shipped the egg animation!", expectedEmotion: "celebrating" },
-  { id: "tease", label: "Tease Siri", userText: "Be honest, are you better than Siri? Go on, roast her a little.", expectedEmotion: "amused" },
-  { id: "alert", label: "Raise an alarm", userText: "Urgent: my build is broken and I need you to stop me before I push.", expectedEmotion: "alert" },
-  { id: "plan", label: "Ask for the plan", userText: "What's the plan, and what should be my top priority next?", expectedEmotion: "composed" },
-  { id: "warm", label: "Check in", userText: "Morning Julia, I'm a bit tired today. Thanks for being here.", expectedEmotion: "warm" },
-  { id: "worry", label: "Share a worry", userText: "I'm worried I'll slip past my deadline and I feel stuck.", expectedEmotion: "concerned" },
-  { id: "professional-sarcasm", label: "Professional Sarcasm", userText: "Are you done yet? Actually redo it. Wait, change it back. Are you done yet?", expectedEmotion: "amused" },
+  ...CORE_PERSONALITY_SCENARIOS,
+  ...EXTRA_EMOTION_PROMPTS,
 ];
 
 const PG13_REPLY = "Nice try, Sir. Keep it PG-13 — I do dry wit, never innuendo. Back to business.";

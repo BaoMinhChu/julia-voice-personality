@@ -3,6 +3,7 @@ import {
   EGG_MOOD_PALETTES,
   EMOTIONS,
   EMOTION_IDS,
+  CORE_PERSONALITY_SCENARIOS,
   PERSONALITY_TEST_PROMPTS,
   JULIA_PERSONA,
   auditNaturalness,
@@ -175,12 +176,35 @@ describe("respondAsJulia", () => {
   const FORBIDDEN = ["Tanaka", "Milan", "dentist", "Whale", "Certainly", "As an AI", "How can I help you today"];
   const crisp = (s: string) => (s.match(/[.!?](\s|$)/g) ?? []).length;
 
-  it("has 7 prompts covering the six pitch emotions plus the professional-sarcasm scenario", () => {
-    expect(PERSONALITY_TEST_PROMPTS).toHaveLength(7);
-    expect(PERSONALITY_TEST_PROMPTS.map((p) => p.id)).toContain("professional-sarcasm");
+  it("exposes all 4 required Personality Test scenarios (Professional, Casual, Difficult, Professional Sarcasm) plus all six pitch emotions", () => {
+    expect(CORE_PERSONALITY_SCENARIOS.map((p) => p.label)).toEqual([
+      "Professional",
+      "Casual",
+      "Difficult",
+      "Professional Sarcasm",
+    ]);
+    expect(CORE_PERSONALITY_SCENARIOS.map((p) => p.id)).toEqual([
+      "professional",
+      "casual",
+      "difficult",
+      "professional-sarcasm",
+    ]);
+    expect(PERSONALITY_TEST_PROMPTS).toHaveLength(10);
     expect(new Set(PERSONALITY_TEST_PROMPTS.map((p) => p.expectedEmotion))).toEqual(
       new Set(["celebrating", "amused", "alert", "composed", "warm", "concerned"]),
     );
+  });
+
+  it("all 4 core scenarios return distinct, in-character, PG-13-clean Julia replies", () => {
+    const replies = CORE_PERSONALITY_SCENARIOS.map((s) => respondAsJulia(s.userText));
+    expect(new Set(replies.map((r) => r.emotion))).toEqual(new Set(["composed", "warm", "concerned", "amused"]));
+    expect(new Set(replies.map((r) => r.replyText)).size).toBe(4);
+    for (const r of replies) {
+      expect(checkRoseBoundaries(r.replyText).ok).toBe(true);
+      expect(auditNaturalness(r.replyText).verdict).toBe("julia");
+      expect(auditNaturalness(r.replyText).score).toBeGreaterThanOrEqual(75);
+      for (const w of FORBIDDEN) expect(r.replyText.toLowerCase()).not.toContain(w.toLowerCase());
+    }
   });
 
   it.each(PERSONALITY_TEST_PROMPTS)("prompt '$id' gets an in-character reply", (p) => {
