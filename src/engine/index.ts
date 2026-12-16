@@ -8,3 +8,4 @@ export * from "./tokenWorker";
 export * from "./vadBargeIn";
 export * from "./astraRig";
 export * from "./astraPersonRig";
+export * from "./inputReset";

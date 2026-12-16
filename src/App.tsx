@@ -18,6 +18,7 @@ import {
   probeTokenWorker,
   resolveInitialProxyUrl,
   resolveInitialWorkerUrl,
+  nextInputResetKey,
   respondAsJulia,
   type AntennaSignal,
   type EggRigPhase,
@@ -270,6 +271,7 @@ export default function App() {
 
   // ---- Live Demo & Personality Test ----
   const [demoText, setDemoText] = useState("");
+  const [inputResetKey, setInputResetKey] = useState(0);
   const [demoEmotion, setDemoEmotion] = useState<EmotionId>("composed");
   const [demoPhase, setDemoPhase] = useState<EggRigPhase>("idle");
   const [demoPhaseMs, setDemoPhaseMs] = useState<number | undefined>(undefined);
@@ -340,6 +342,7 @@ export default function App() {
     let engine: EggEngine = chosen === "gemini" ? "gemini" : "instant";
 
     setDemoText("");
+    setInputResetKey((k) => nextInputResetKey(k, clean));
     setDemoEmotion(reply.emotion);
     setSpeechLevel(0);
     setDemoReply({ reply, engine: "none" });
@@ -604,6 +607,7 @@ export default function App() {
             }}
           >
             <input
+              key={inputResetKey}
               type="text"
               value={demoText}
               onChange={(e) => setDemoText(e.target.value)}
