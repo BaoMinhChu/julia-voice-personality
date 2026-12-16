@@ -1,0 +1,13 @@
+{
+  "version": 5,
+  "primary": "raster",
+  "shading": "material",
+  "secondary": {
+    "bounces": 1,
+    "diffuse": { "bounces": 1 },
+    "glossy": { "bounces": 1 },
+    "transmission": { "bounces": 0 }
+  },
+  "sampling": { "samples": 4 },
+  "reconstruct": "none"
+}

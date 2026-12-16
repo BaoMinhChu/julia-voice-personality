@@ -729,40 +729,76 @@ export default function App() {
         </div>
       </section>
 
-      <section className="card vork-showcase" aria-labelledby="vork-rig-title" data-testid="vork-renders-section">
+      <section className="card vork-showcase" aria-labelledby="vork-rig-title" data-testid="vork-anime-comparison">
         <div className="vork-head">
           <div>
-            <h2 id="vork-rig-title">Vork 3D Person Rig Prototype (Rust + Slang · GPU)</h2>
+            <h2 id="vork-rig-title">3D Anime Julia — Side-by-Side Comparison (Astra 6.3 vs Neon · Vork GPU)</h2>
             <p className="meta">
-              Rendered live with <b>Vork v0.9.1</b> (zero Blender) · OpenPBR materials · 3-point Astra studio lighting · hierarchical skeleton + 10 articulated fingers · 768x960 GPU (~2.0-2.4s warm)
+              Real 108-bone + 56-blendshape 3D anime character rig rendered live on GPU by <b>Vork v0.9.1</b> (Rust + Slang · zero Blender) · full breathing, blinking, lip-sync, eye gaze, hair sway, presenting &amp; waving motion loops (`h264_nvenc` MP4 + `768x960` stills).
             </p>
           </div>
-          <span className="pill">vork-rig/build-julia-vork.mjs</span>
+          <span className="pill">gpt-6.3-astra vs Neon · Vork GPU</span>
         </div>
-        <div className="vork-grid">
+        <div className="vork-compare-grid">
           {[
-            { id: "idle", label: "Poised Idle", detail: "Executive navy blazer, slate V-lapels, cream silk blouse, 10 articulated fingers · 2.43s GPU" },
-            { id: "present", label: "Present / Brief", detail: "Speaking lip-sync, subtle brow lift, hair sway, open-hand presenting gesture · 1.96s GPU" },
-            { id: "wave", label: "Warm Wave", detail: "Friendly wave with full elbow/wrist/5-finger articulation in frame · 2.07s GPU" },
-          ].map((item) => (
-            <figure key={item.id} className="vork-card" data-testid={`vork-render-${item.id}`}>
-              <img
-                className="vork-img"
-                src={`./vork-renders/julia-vork-${item.id}.png`}
-                alt={`Julia Astra 3D person rig rendered in Vork - ${item.label}`}
-                width={768}
-                height={960}
-                loading="lazy"
-              />
-              <figcaption className="vork-meta">
-                <strong>{item.label}</strong>
-                <span>{item.detail}</span>
-              </figcaption>
-            </figure>
+            {
+              key: "astra",
+              badge: "Astra 6.3 (gpt-6.3-astra · Hermes worker-codex)",
+              title: "Julia — Sapphire Directive",
+              note: "Midnight-navy / slate-sapphire executive cardigan, glossy obsidian-sapphire hair, luminous violet-blue eyes, warm portrait key + razor-bright sapphire rim · 3.16-3.44s stills · 16.3s 72f MP4",
+              video: "./vork-renders/astra-anime-motion.mp4",
+              poster: "./vork-renders/astra-anime-idle.png",
+              stills: [
+                { id: "idle", label: "Idle", src: "./vork-renders/astra-anime-idle.png" },
+                { id: "present", label: "Present / Talk", src: "./vork-renders/astra-anime-present.png" },
+                { id: "wave", label: "Wave", src: "./vork-renders/astra-anime-wave.png" },
+              ],
+            },
+            {
+              key: "neon",
+              badge: "Neon (Vork GPU Direct Choreography)",
+              title: "Julia — Warm Ivory & Slate",
+              note: "Warm cream business-casual cardigan with teal-slate ribbons, espresso-auburn glossy anime hair, warm amber-gold eyes, balanced studio softbox + cool rim · 3.37-5.11s stills · 15.8s 72f MP4",
+              video: "./vork-renders/neon-anime-motion.mp4",
+              poster: "./vork-renders/neon-anime-idle.png",
+              stills: [
+                { id: "idle", label: "Idle", src: "./vork-renders/neon-anime-idle.png" },
+                { id: "present", label: "Present / Talk", src: "./vork-renders/neon-anime-present.png" },
+                { id: "wave", label: "Wave", src: "./vork-renders/neon-anime-wave.png" },
+              ],
+            },
+          ].map((side) => (
+            <article key={side.key} className="vork-side" data-testid={`vork-side-${side.key}`}>
+              <div className="vork-side-head">
+                <span className="pill">{side.badge}</span>
+                <h3>{side.title}</h3>
+                <p className="meta">{side.note}</p>
+              </div>
+              <div className="vork-video-wrap">
+                <video
+                  className="vork-video"
+                  src={side.video}
+                  poster={side.poster}
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  controls
+                  data-testid={`vork-video-${side.key}`}
+                />
+              </div>
+              <div className="vork-stills-row">
+                {side.stills.map((st) => (
+                  <figure key={st.id} className="vork-still" data-testid={`vork-still-${side.key}-${st.id}`}>
+                    <img src={st.src} alt={`${side.title} - ${st.label}`} width={768} height={960} loading="lazy" />
+                    <figcaption>{st.label}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </article>
           ))}
         </div>
       </section>
-
       <section className="card tester">
         <div className="col">
           <h2>Live Voice &amp; Personality Tester</h2>

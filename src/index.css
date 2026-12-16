@@ -107,3 +107,13 @@ td:first-child { font-weight:600; min-width:180px; }
 .vork-meta { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
 .vork-meta strong { color: #f5ede0; }
 .vork-meta span { color: #a7b8d0; line-height: 1.35; }
+.vork-compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+.vork-side { background: #0b1222; border: 1px solid rgba(148, 169, 199, 0.26); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.vork-side-head { display: flex; flex-direction: column; gap: 6px; }
+.vork-side-head h3 { margin: 0; font-size: 1.05rem; color: #f5ede0; }
+.vork-video-wrap { border-radius: 12px; overflow: hidden; background: #070d1a; border: 1px solid rgba(148, 169, 199, 0.18); }
+.vork-video { width: 100%; height: auto; display: block; aspect-ratio: 4 / 5; object-fit: cover; }
+.vork-stills-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.vork-still { margin: 0; background: #070d1a; border-radius: 10px; overflow: hidden; border: 1px solid rgba(148, 169, 199, 0.18); text-align: center; }
+.vork-still img { width: 100%; height: auto; display: block; aspect-ratio: 4 / 5; object-fit: cover; }
+.vork-still figcaption { font-size: 0.76rem; color: #b9c9e0; padding: 5px 4px; }
