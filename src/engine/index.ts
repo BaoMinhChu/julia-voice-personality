@@ -7,3 +7,4 @@ export * from "./responder";
 export * from "./tokenWorker";
 export * from "./vadBargeIn";
 export * from "./astraRig";
+export * from "./astraPersonRig";

@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   EMOTION_IDS,
-  EGG_THEME_IDS,
-  EGG_THEME_SWATCHES,
   EMOTIONS,
   GEMINI_VOICES,
   LATENCY_PROFILES,
@@ -17,14 +15,12 @@ import {
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
   checkGeminiProxyHealth,
-  computeInputBloom,
   probeTokenWorker,
   resolveInitialProxyUrl,
   resolveInitialWorkerUrl,
   respondAsJulia,
   type AntennaSignal,
   type EggRigPhase,
-  type EggThemeId,
   type EmotionId,
   type GeminiVoiceName,
   type JuliaReply,
@@ -34,8 +30,8 @@ import {
   type VadState,
   type VoiceLatencyMetrics,
 } from "./engine";
-import { AnimatedEggRig, type EggEngine } from "./components/AnimatedEggRig";
-import { AstraVisualRig } from "./components/AstraVisualRig";
+import type { EggEngine } from "./components/AnimatedEggRig";
+import { AstraPersonRig } from "./components/AstraPersonRig";
 
 /** Minimal shape of the browser SpeechRecognition API (not in lib.dom). */
 interface SpeechRecLike {
@@ -289,9 +285,6 @@ export default function App() {
   const micCleanup = useRef<(() => void) | null>(null);
   const recRef = useRef<SpeechRecLike | null>(null);
   const micSupported = useMemo(() => getRecognitionCtor() !== null, []);
-  const [rigStyle, setRigStyle] = useState<"astra" | "classic">("astra");
-  const [eggTheme, setEggTheme] = useState<EggThemeId>("rose-noir");
-  const [inputBloom, setInputBloom] = useState(0);
   const [vadEnabled, setVadEnabled] = useState(false);
   const [vadState, setVadState] = useState<VadState>("silence");
   const [bargeInCount, setBargeInCount] = useState(0);
@@ -306,12 +299,6 @@ export default function App() {
     setVadState("silence");
   };
 
-  // Smoothly relax keystroke bloom back toward 0 when user pauses typing
-  useEffect(() => {
-    if (Math.abs(inputBloom) < 0.02) return;
-    const t = setTimeout(() => setInputBloom((b) => (Math.abs(b) < 0.06 ? 0 : b * 0.65)), 240);
-    return () => clearTimeout(t);
-  }, [inputBloom]);
 
   const endMic = () => {
     recRef.current?.abort();
@@ -602,7 +589,7 @@ export default function App() {
           {JULIA_PERSONA.blend.secretaryJuliaPct}% Secretary Julia Â· {JULIA_PERSONA.blend.rosePct}% Rose Â· Single Cohesive Voice (Modes Later)
         </p>
         <p className="persona-badge boundary-badge" title={JULIA_PERSONA.roseBoundaries.summary}>
-          {JULIA_PERSONA.roseBoundaries.rating} Rose Boundary Â· Playful &amp; Controlled Sass Â· Zero Innuendo Â· Egg = Julia&apos;s Chosen Form (Not Sir&apos;s Design)
+          {JULIA_PERSONA.roseBoundaries.rating} Rose Boundary Â· Playful &amp; Controlled Sass Â· Zero Innuendo Â· Astra Person Figure · Elite Executive Assistant (Navy / Slate / Cream)
         </p>
       </header>
 
@@ -619,9 +606,9 @@ export default function App() {
             <input
               type="text"
               value={demoText}
-              onChange={(e) => { const next = e.target.value; setInputBloom((b) => computeInputBloom(demoText.length, next.length, b)); setDemoText(next); }}
-              placeholder="Say something to the egg"
-              aria-label="Say something to the egg"
+              onChange={(e) => setDemoText(e.target.value)}
+              placeholder="Say something to Julia"
+              aria-label="Say something to Julia"
               autoComplete="off"
               spellCheck={false}
             />
@@ -699,23 +686,7 @@ export default function App() {
                 ))}
               </div>
             </div>
-            <div role="group" aria-label="Egg Mood Palette">
-              <span className="latency-title">Egg palette (Type Garden)</span>
-              <div className="chips" data-testid="egg-theme-swatches">
-                {EGG_THEME_IDS.map((tid) => (
-                  <button
-                    key={tid}
-                    type="button"
-                    className={`chip ${eggTheme === tid ? "on" : ""}`}
-                    data-testid={`theme-swatch-${tid}`}
-                    aria-pressed={eggTheme === tid}
-                    onClick={() => setEggTheme(tid)}
-                  >
-                    {EGG_THEME_SWATCHES[tid].label}
-                  </button>
-                ))}
-              </div>
-            </div>
+
           </div>
           {vadEnabled && (
             <p className="meta" data-testid="vad-status">
@@ -744,53 +715,17 @@ export default function App() {
                 )}
               </>
             ) : (
-              <p className="meta">Type a line or tap a Personality Test chip. Julia answers in her own voice, and the egg reacts live.</p>
+              <p className="meta">Type a line or tap a Personality Test scenario. Julia answers in her own voice with live facial, skeletal, finger, and hair animation.</p>
             )}
           </div>
         </div>
         <div className="hero-right">
-          <div className="chips rig-switch" role="group" aria-label="Visual Rig Prototype" data-testid="rig-switcher">
-            <button
-              type="button"
-              className={`chip ${rigStyle === "astra" ? "on" : ""}`}
-              data-testid="rig-tab-astra"
-              aria-pressed={rigStyle === "astra"}
-              onClick={() => setRigStyle("astra")}
-            >
-              Astra (Premium Tech)
-            </button>
-            <button
-              type="button"
-              className={`chip ${rigStyle === "classic" ? "on" : ""}`}
-              data-testid="rig-tab-classic"
-              aria-pressed={rigStyle === "classic"}
-              onClick={() => setRigStyle("classic")}
-            >
-              Classic Egg
-            </button>
-          </div>
-          {rigStyle === "astra" ? (
-            <AstraVisualRig
-              emotion={demoEmotion}
-              phase={demoPhase}
-              voiceLevel={eggVoiceLevel}
-              engine={demoEngine}
-              inputBloom={inputBloom}
-            />
-          ) : (
-            <AnimatedEggRig
-              emotion={demoEmotion}
-              antenna={EMOTIONS[demoEmotion].antennaSignal}
-              mouth={EMOTIONS[demoEmotion].mouthSignal}
-              latencyProfile={latencyProfile}
-              phase={demoPhase}
-              voiceLevel={eggVoiceLevel}
-              phaseDurationMs={demoPhaseMs}
-              engine={demoEngine}
-              theme={eggTheme}
-              inputBloom={inputBloom}
-            />
-          )}
+          <AstraPersonRig
+            emotion={demoEmotion}
+            phase={demoPhase}
+            voiceLevel={eggVoiceLevel}
+            engine={demoEngine}
+          />
         </div>
       </section>
 
