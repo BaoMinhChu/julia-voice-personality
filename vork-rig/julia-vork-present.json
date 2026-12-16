@@ -1,0 +1,4054 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "type": "mesh",
+      "name": "studio_floor",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "geometry": {
+        "std": "grid",
+        "size": [
+          12,
+          12
+        ]
+      },
+      "materials": [
+        {
+          "inputs": {
+            "base_color": [
+              0.0021,
+              0.0037,
+              0.0086
+            ],
+            "specular_roughness": 0.34,
+            "base_metalness": 0.12
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "studio_backdrop",
+      "translation": [
+        0,
+        2.2,
+        -2
+      ],
+      "geometry": {
+        "std": "box",
+        "size": [
+          8,
+          5,
+          0.1
+        ]
+      },
+      "materials": [
+        {
+          "inputs": {
+            "base_color": [
+              0.003,
+              0.0056,
+              0.0137
+            ],
+            "specular_roughness": 0.92,
+            "base_metalness": 0.02
+          }
+        }
+      ]
+    },
+    {
+      "type": "node",
+      "name": "julia_root",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        {
+          "type": "mesh",
+          "name": "lower_silhouette",
+          "translation": [
+            0,
+            0.4,
+            0
+          ],
+          "geometry": {
+            "std": "cylinder",
+            "radius": 0.152,
+            "height": 0.8,
+            "segments": 36
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.0056,
+                  0.0137,
+                  0.0395
+                ],
+                "specular_roughness": 0.74,
+                "base_metalness": 0.04
+              }
+            }
+          ]
+        },
+        {
+          "type": "mesh",
+          "name": "blazer_torso",
+          "scale": [
+            1.05,
+            1,
+            0.68
+          ],
+          "geometry": {
+            "std": "revolve",
+            "profile": [
+              [
+                0,
+                0.74
+              ],
+              [
+                0.16,
+                0.75
+              ],
+              [
+                0.154,
+                0.9
+              ],
+              [
+                0.124,
+                1.07
+              ],
+              [
+                0.146,
+                1.24
+              ],
+              [
+                0.162,
+                1.34
+              ],
+              [
+                0.136,
+                1.388
+              ],
+              [
+                0.092,
+                1.412
+              ],
+              [
+                0.052,
+                1.425
+              ],
+              [
+                0,
+                1.425
+              ]
+            ],
+            "segments": 48
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.0056,
+                  0.0137,
+                  0.0395
+                ],
+                "specular_roughness": 0.74,
+                "base_metalness": 0.04
+              }
+            }
+          ]
+        },
+        {
+          "type": "mesh",
+          "name": "blouse_cream",
+          "translation": [
+            0,
+            1.318,
+            0.094
+          ],
+          "scale": [
+            0.95,
+            1,
+            0.3
+          ],
+          "geometry": {
+            "std": "cone",
+            "radius": 0.076,
+            "height": 0.22,
+            "segments": 32
+          },
+          "rotation": {
+            "euler": [
+              2.9322,
+              0,
+              0
+            ]
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.9131,
+                  0.8469,
+                  0.7454
+                ],
+                "specular_roughness": 0.5,
+                "base_metalness": 0
+              }
+            }
+          ]
+        },
+        {
+          "type": "mesh",
+          "name": "lapel_L",
+          "translation": [
+            -0.046,
+            1.312,
+            0.112
+          ],
+          "rotation": {
+            "euler": [
+              0.1047,
+              -0.3142,
+              0.3491
+            ]
+          },
+          "geometry": {
+            "std": "rounded_box",
+            "size": [
+              0.032,
+              0.215,
+              0.01
+            ],
+            "radius": 0.004,
+            "segments": 6
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.0232,
+                  0.0467,
+                  0.107
+                ],
+                "specular_roughness": 0.46,
+                "base_metalness": 0.12
+              }
+            }
+          ]
+        },
+        {
+          "type": "mesh",
+          "name": "lapel_R",
+          "translation": [
+            0.046,
+            1.312,
+            0.112
+          ],
+          "rotation": {
+            "euler": [
+              0.1047,
+              0.3142,
+              -0.3491
+            ]
+          },
+          "geometry": {
+            "std": "rounded_box",
+            "size": [
+              0.032,
+              0.215,
+              0.01
+            ],
+            "radius": 0.004,
+            "segments": 6
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.0232,
+                  0.0467,
+                  0.107
+                ],
+                "specular_roughness": 0.46,
+                "base_metalness": 0.12
+              }
+            }
+          ]
+        },
+        {
+          "type": "mesh",
+          "name": "button_1",
+          "translation": [
+            0,
+            1.15,
+            0.094
+          ],
+          "rotation": {
+            "euler": [
+              1.5708,
+              0,
+              0
+            ]
+          },
+          "geometry": {
+            "std": "cylinder",
+            "radius": 0.0095,
+            "height": 0.008,
+            "segments": 18
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.2961,
+                  0.3968,
+                  0.5711
+                ],
+                "specular_roughness": 0.22,
+                "base_metalness": 0.88
+              }
+            }
+          ]
+        },
+        {
+          "type": "mesh",
+          "name": "button_2",
+          "translation": [
+            0,
+            1.07,
+            0.091
+          ],
+          "rotation": {
+            "euler": [
+              1.5708,
+              0,
+              0
+            ]
+          },
+          "geometry": {
+            "std": "cylinder",
+            "radius": 0.0095,
+            "height": 0.008,
+            "segments": 18
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.2961,
+                  0.3968,
+                  0.5711
+                ],
+                "specular_roughness": 0.22,
+                "base_metalness": 0.88
+              }
+            }
+          ]
+        },
+        {
+          "type": "mesh",
+          "name": "astra_lapel_pin",
+          "translation": [
+            0.068,
+            1.338,
+            0.116
+          ],
+          "geometry": {
+            "std": "sphere",
+            "radius": 0.007,
+            "segments": 16,
+            "rings": 12
+          },
+          "materials": [
+            {
+              "inputs": {
+                "base_color": [
+                  0.807,
+                  0.8879,
+                  0.9734
+                ],
+                "specular_roughness": 0.06,
+                "base_metalness": 0.94
+              }
+            }
+          ]
+        },
+        {
+          "type": "node",
+          "name": "neck_joint",
+          "translation": [
+            0,
+            1.422,
+            0
+          ],
+          "children": [
+            {
+              "type": "mesh",
+              "name": "neck",
+              "translation": [
+                0,
+                0.055,
+                0
+              ],
+              "geometry": {
+                "std": "cylinder",
+                "radius": 0.042,
+                "height": 0.12,
+                "segments": 28
+              },
+              "materials": [
+                {
+                  "inputs": {
+                    "base_color": [
+                      0.8228,
+                      0.5457,
+                      0.3916
+                    ],
+                    "specular_roughness": 0.46,
+                    "base_metalness": 0
+                  }
+                }
+              ]
+            },
+            {
+              "type": "node",
+              "name": "head_joint",
+              "translation": [
+                0,
+                0.175,
+                0.008
+              ],
+              "rotation": {
+                "euler": [
+                  0.0349,
+                  0.0873,
+                  -0.0349
+                ]
+              },
+              "children": [
+                {
+                  "type": "mesh",
+                  "name": "head_cranium",
+                  "scale": [
+                    0.92,
+                    1.15,
+                    0.98
+                  ],
+                  "geometry": {
+                    "std": "sphere",
+                    "radius": 0.106,
+                    "segments": 36,
+                    "rings": 28
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.8228,
+                          0.5457,
+                          0.3916
+                        ],
+                        "specular_roughness": 0.46,
+                        "base_metalness": 0
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "head_chin",
+                  "translation": [
+                    0,
+                    -0.066,
+                    0.028
+                  ],
+                  "scale": [
+                    0.68,
+                    0.72,
+                    0.7
+                  ],
+                  "geometry": {
+                    "std": "sphere",
+                    "radius": 0.066,
+                    "segments": 28,
+                    "rings": 18
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.8228,
+                          0.5457,
+                          0.3916
+                        ],
+                        "specular_roughness": 0.46,
+                        "base_metalness": 0
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "nose",
+                  "translation": [
+                    0,
+                    -0.008,
+                    0.106
+                  ],
+                  "rotation": {
+                    "euler": [
+                      -0.2443,
+                      0,
+                      0
+                    ]
+                  },
+                  "geometry": {
+                    "std": "capsule",
+                    "radius": 0.0074,
+                    "height": 0.038,
+                    "segments": 16,
+                    "rings": 10
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.8228,
+                          0.5457,
+                          0.3916
+                        ],
+                        "specular_roughness": 0.46,
+                        "base_metalness": 0
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "node",
+                  "name": "eye_L",
+                  "translation": [
+                    -0.034,
+                    0.014,
+                    0.095
+                  ],
+                  "children": [
+                    {
+                      "type": "mesh",
+                      "name": "sclera_L",
+                      "scale": [
+                        1.18,
+                        0.76,
+                        0.55
+                      ],
+                      "geometry": {
+                        "std": "sphere",
+                        "radius": 0.0145,
+                        "segments": 20,
+                        "rings": 14
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.9301,
+                              0.956,
+                              1
+                            ],
+                            "specular_roughness": 0.1,
+                            "base_metalness": 0
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "mesh",
+                      "name": "iris_L",
+                      "translation": [
+                        0,
+                        0,
+                        0.0065
+                      ],
+                      "scale": [
+                        1,
+                        1,
+                        0.42
+                      ],
+                      "geometry": {
+                        "std": "sphere",
+                        "radius": 0.0088,
+                        "segments": 18,
+                        "rings": 12
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.0144,
+                              0.0467,
+                              0.1329
+                            ],
+                            "specular_roughness": 0.04,
+                            "base_metalness": 0.08
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "mesh",
+                      "name": "pupil_L",
+                      "translation": [
+                        0,
+                        0,
+                        0.0095
+                      ],
+                      "scale": [
+                        1,
+                        1,
+                        0.35
+                      ],
+                      "geometry": {
+                        "std": "sphere",
+                        "radius": 0.0044,
+                        "segments": 16,
+                        "rings": 10
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.004,
+                              0.006,
+                              0.012
+                            ],
+                            "specular_roughness": 0.02,
+                            "base_metalness": 0
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "node",
+                  "name": "eye_R",
+                  "translation": [
+                    0.034,
+                    0.014,
+                    0.095
+                  ],
+                  "children": [
+                    {
+                      "type": "mesh",
+                      "name": "sclera_R",
+                      "scale": [
+                        1.18,
+                        0.76,
+                        0.55
+                      ],
+                      "geometry": {
+                        "std": "sphere",
+                        "radius": 0.0145,
+                        "segments": 20,
+                        "rings": 14
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.9301,
+                              0.956,
+                              1
+                            ],
+                            "specular_roughness": 0.1,
+                            "base_metalness": 0
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "mesh",
+                      "name": "iris_R",
+                      "translation": [
+                        0,
+                        0,
+                        0.0065
+                      ],
+                      "scale": [
+                        1,
+                        1,
+                        0.42
+                      ],
+                      "geometry": {
+                        "std": "sphere",
+                        "radius": 0.0088,
+                        "segments": 18,
+                        "rings": 12
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.0144,
+                              0.0467,
+                              0.1329
+                            ],
+                            "specular_roughness": 0.04,
+                            "base_metalness": 0.08
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "mesh",
+                      "name": "pupil_R",
+                      "translation": [
+                        0,
+                        0,
+                        0.0095
+                      ],
+                      "scale": [
+                        1,
+                        1,
+                        0.35
+                      ],
+                      "geometry": {
+                        "std": "sphere",
+                        "radius": 0.0044,
+                        "segments": 16,
+                        "rings": 10
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.004,
+                              0.006,
+                              0.012
+                            ],
+                            "specular_roughness": 0.02,
+                            "base_metalness": 0
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "brow_L",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.3061
+                      ],
+                      [
+                        0.7071,
+                        0.5657
+                      ],
+                      [
+                        0.3827,
+                        0.7391
+                      ],
+                      [
+                        0,
+                        0.8
+                      ],
+                      [
+                        -0.3827,
+                        0.7391
+                      ],
+                      [
+                        -0.7071,
+                        0.5657
+                      ],
+                      [
+                        -0.9239,
+                        0.3061
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.3061
+                      ],
+                      [
+                        -0.7071,
+                        -0.5657
+                      ],
+                      [
+                        -0.3827,
+                        -0.7391
+                      ],
+                      [
+                        0,
+                        -0.8
+                      ],
+                      [
+                        0.3827,
+                        -0.7391
+                      ],
+                      [
+                        0.7071,
+                        -0.5657
+                      ],
+                      [
+                        0.9239,
+                        -0.3061
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        -0.054,
+                        0.039,
+                        0.09
+                      ],
+                      [
+                        -0.051,
+                        0.0403,
+                        0.0916
+                      ],
+                      [
+                        -0.0467,
+                        0.0423,
+                        0.0938
+                      ],
+                      [
+                        -0.0419,
+                        0.0441,
+                        0.0962
+                      ],
+                      [
+                        -0.037,
+                        0.045,
+                        0.098
+                      ],
+                      [
+                        -0.0317,
+                        0.0446,
+                        0.0992
+                      ],
+                      [
+                        -0.0259,
+                        0.0434,
+                        0.1
+                      ],
+                      [
+                        -0.0207,
+                        0.042,
+                        0.1006
+                      ],
+                      [
+                        -0.017,
+                        0.041,
+                        0.101
+                      ]
+                    ],
+                    "scale": [
+                      0.0036,
+                      0.0035,
+                      0.0034,
+                      0.0034,
+                      0.0033,
+                      0.0032,
+                      0.0032,
+                      0.0031,
+                      0.003
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "brow_R",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.3061
+                      ],
+                      [
+                        0.7071,
+                        0.5657
+                      ],
+                      [
+                        0.3827,
+                        0.7391
+                      ],
+                      [
+                        0,
+                        0.8
+                      ],
+                      [
+                        -0.3827,
+                        0.7391
+                      ],
+                      [
+                        -0.7071,
+                        0.5657
+                      ],
+                      [
+                        -0.9239,
+                        0.3061
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.3061
+                      ],
+                      [
+                        -0.7071,
+                        -0.5657
+                      ],
+                      [
+                        -0.3827,
+                        -0.7391
+                      ],
+                      [
+                        0,
+                        -0.8
+                      ],
+                      [
+                        0.3827,
+                        -0.7391
+                      ],
+                      [
+                        0.7071,
+                        -0.5657
+                      ],
+                      [
+                        0.9239,
+                        -0.3061
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        0.017,
+                        0.043,
+                        0.101
+                      ],
+                      [
+                        0.0207,
+                        0.044,
+                        0.1006
+                      ],
+                      [
+                        0.0259,
+                        0.0454,
+                        0.1
+                      ],
+                      [
+                        0.0317,
+                        0.0466,
+                        0.0992
+                      ],
+                      [
+                        0.037,
+                        0.047,
+                        0.098
+                      ],
+                      [
+                        0.0419,
+                        0.0461,
+                        0.0962
+                      ],
+                      [
+                        0.0467,
+                        0.0442,
+                        0.0938
+                      ],
+                      [
+                        0.051,
+                        0.0423,
+                        0.0916
+                      ],
+                      [
+                        0.054,
+                        0.040999999999999995,
+                        0.09
+                      ]
+                    ],
+                    "scale": [
+                      0.003,
+                      0.0031,
+                      0.0032,
+                      0.0032,
+                      0.0033,
+                      0.0034,
+                      0.0034,
+                      0.0035,
+                      0.0036
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "lip_upper",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.3253
+                      ],
+                      [
+                        0.7071,
+                        0.601
+                      ],
+                      [
+                        0.3827,
+                        0.7853
+                      ],
+                      [
+                        0,
+                        0.85
+                      ],
+                      [
+                        -0.3827,
+                        0.7853
+                      ],
+                      [
+                        -0.7071,
+                        0.601
+                      ],
+                      [
+                        -0.9239,
+                        0.3253
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.3253
+                      ],
+                      [
+                        -0.7071,
+                        -0.601
+                      ],
+                      [
+                        -0.3827,
+                        -0.7853
+                      ],
+                      [
+                        0,
+                        -0.85
+                      ],
+                      [
+                        0.3827,
+                        -0.7853
+                      ],
+                      [
+                        0.7071,
+                        -0.601
+                      ],
+                      [
+                        0.9239,
+                        -0.3253
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        -0.023,
+                        -0.041,
+                        0.093
+                      ],
+                      [
+                        -0.0204,
+                        -0.0416,
+                        0.0944
+                      ],
+                      [
+                        -0.0166,
+                        -0.0424,
+                        0.0964
+                      ],
+                      [
+                        -0.0125,
+                        -0.0432,
+                        0.0985
+                      ],
+                      [
+                        -0.009,
+                        -0.0439,
+                        0.1
+                      ],
+                      [
+                        -0.0064,
+                        -0.0443,
+                        0.1007
+                      ],
+                      [
+                        -0.0042,
+                        -0.0446,
+                        0.101
+                      ],
+                      [
+                        -0.0021,
+                        -0.0448,
+                        0.101
+                      ],
+                      [
+                        0,
+                        -0.0449,
+                        0.101
+                      ],
+                      [
+                        0.0021,
+                        -0.0448,
+                        0.101
+                      ],
+                      [
+                        0.0042,
+                        -0.0446,
+                        0.101
+                      ],
+                      [
+                        0.0064,
+                        -0.0443,
+                        0.1007
+                      ],
+                      [
+                        0.009,
+                        -0.0439,
+                        0.1
+                      ],
+                      [
+                        0.0125,
+                        -0.0432,
+                        0.0985
+                      ],
+                      [
+                        0.0166,
+                        -0.0424,
+                        0.0964
+                      ],
+                      [
+                        0.0204,
+                        -0.0416,
+                        0.0944
+                      ],
+                      [
+                        0.023,
+                        -0.041,
+                        0.093
+                      ]
+                    ],
+                    "scale": [
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036,
+                      0.0036
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.4621,
+                          0.1301,
+                          0.1329
+                        ],
+                        "specular_roughness": 0.34,
+                        "base_metalness": 0
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "lip_lower",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.3253
+                      ],
+                      [
+                        0.7071,
+                        0.601
+                      ],
+                      [
+                        0.3827,
+                        0.7853
+                      ],
+                      [
+                        0,
+                        0.85
+                      ],
+                      [
+                        -0.3827,
+                        0.7853
+                      ],
+                      [
+                        -0.7071,
+                        0.601
+                      ],
+                      [
+                        -0.9239,
+                        0.3253
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.3253
+                      ],
+                      [
+                        -0.7071,
+                        -0.601
+                      ],
+                      [
+                        -0.3827,
+                        -0.7853
+                      ],
+                      [
+                        0,
+                        -0.85
+                      ],
+                      [
+                        0.3827,
+                        -0.7853
+                      ],
+                      [
+                        0.7071,
+                        -0.601
+                      ],
+                      [
+                        0.9239,
+                        -0.3253
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        -0.021,
+                        -0.043,
+                        0.093
+                      ],
+                      [
+                        -0.0172,
+                        -0.0471,
+                        0.0946
+                      ],
+                      [
+                        -0.0118,
+                        -0.0531,
+                        0.0969
+                      ],
+                      [
+                        -0.0057,
+                        -0.0586,
+                        0.0991
+                      ],
+                      [
+                        0,
+                        -0.061,
+                        0.1
+                      ],
+                      [
+                        0.0057,
+                        -0.0586,
+                        0.0991
+                      ],
+                      [
+                        0.0118,
+                        -0.0531,
+                        0.0969
+                      ],
+                      [
+                        0.0172,
+                        -0.0471,
+                        0.0946
+                      ],
+                      [
+                        0.021,
+                        -0.043000000000000003,
+                        0.093
+                      ]
+                    ],
+                    "scale": [
+                      0.0044,
+                      0.0044,
+                      0.0044,
+                      0.0044,
+                      0.0044,
+                      0.0044,
+                      0.0044,
+                      0.0044,
+                      0.0044
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.4621,
+                          0.1301,
+                          0.1329
+                        ],
+                        "specular_roughness": 0.34,
+                        "base_metalness": 0
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_crown",
+                  "translation": [
+                    0,
+                    0.036,
+                    -0.028
+                  ],
+                  "scale": [
+                    1.01,
+                    1.09,
+                    0.99
+                  ],
+                  "geometry": {
+                    "std": "sphere",
+                    "radius": 0.106,
+                    "segments": 36,
+                    "rings": 24
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_side_L1",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.2373
+                      ],
+                      [
+                        0.7071,
+                        0.4384
+                      ],
+                      [
+                        0.3827,
+                        0.5728
+                      ],
+                      [
+                        0,
+                        0.62
+                      ],
+                      [
+                        -0.3827,
+                        0.5728
+                      ],
+                      [
+                        -0.7071,
+                        0.4384
+                      ],
+                      [
+                        -0.9239,
+                        0.2373
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.2373
+                      ],
+                      [
+                        -0.7071,
+                        -0.4384
+                      ],
+                      [
+                        -0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0,
+                        -0.62
+                      ],
+                      [
+                        0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0.7071,
+                        -0.4384
+                      ],
+                      [
+                        0.9239,
+                        -0.2373
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        -0.072,
+                        0.095,
+                        0.022
+                      ],
+                      [
+                        -0.0789,
+                        0.0813,
+                        0.023
+                      ],
+                      [
+                        -0.0889,
+                        0.0619,
+                        0.0245
+                      ],
+                      [
+                        -0.0986,
+                        0.039,
+                        0.0258
+                      ],
+                      [
+                        -0.104,
+                        0.015,
+                        0.026
+                      ],
+                      [
+                        -0.1037,
+                        -0.0109,
+                        0.0248
+                      ],
+                      [
+                        -0.0998,
+                        -0.0394,
+                        0.0226
+                      ],
+                      [
+                        -0.0942,
+                        -0.0682,
+                        0.0201
+                      ],
+                      [
+                        -0.089,
+                        -0.095,
+                        0.018
+                      ],
+                      [
+                        -0.0838,
+                        -0.121,
+                        0.0162
+                      ],
+                      [
+                        -0.0778,
+                        -0.1469,
+                        0.0145
+                      ],
+                      [
+                        -0.0722,
+                        -0.1693,
+                        0.013
+                      ],
+                      [
+                        -0.06839999999999999,
+                        -0.185,
+                        0.012
+                      ]
+                    ],
+                    "scale": [
+                      0.024,
+                      0.0231,
+                      0.0222,
+                      0.0213,
+                      0.0203,
+                      0.0194,
+                      0.0185,
+                      0.0176,
+                      0.0167,
+                      0.0158,
+                      0.0148,
+                      0.0139,
+                      0.013
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_side_L2",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.2373
+                      ],
+                      [
+                        0.7071,
+                        0.4384
+                      ],
+                      [
+                        0.3827,
+                        0.5728
+                      ],
+                      [
+                        0,
+                        0.62
+                      ],
+                      [
+                        -0.3827,
+                        0.5728
+                      ],
+                      [
+                        -0.7071,
+                        0.4384
+                      ],
+                      [
+                        -0.9239,
+                        0.2373
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.2373
+                      ],
+                      [
+                        -0.7071,
+                        -0.4384
+                      ],
+                      [
+                        -0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0,
+                        -0.62
+                      ],
+                      [
+                        0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0.7071,
+                        -0.4384
+                      ],
+                      [
+                        0.9239,
+                        -0.2373
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        -0.055,
+                        0.098,
+                        -0.028
+                      ],
+                      [
+                        -0.0647,
+                        0.0819,
+                        -0.0265
+                      ],
+                      [
+                        -0.0789,
+                        0.059,
+                        -0.0244
+                      ],
+                      [
+                        -0.0929,
+                        0.0323,
+                        -0.0225
+                      ],
+                      [
+                        -0.102,
+                        0.005,
+                        -0.022
+                      ],
+                      [
+                        -0.1046,
+                        -0.0236,
+                        -0.0235
+                      ],
+                      [
+                        -0.1032,
+                        -0.0546,
+                        -0.0262
+                      ],
+                      [
+                        -0.0998,
+                        -0.0858,
+                        -0.0294
+                      ],
+                      [
+                        -0.096,
+                        -0.115,
+                        -0.032
+                      ],
+                      [
+                        -0.0914,
+                        -0.1438,
+                        -0.0339
+                      ],
+                      [
+                        -0.0853,
+                        -0.1725,
+                        -0.0356
+                      ],
+                      [
+                        -0.0794,
+                        -0.1975,
+                        -0.037
+                      ],
+                      [
+                        -0.0754,
+                        -0.215,
+                        -0.038
+                      ]
+                    ],
+                    "scale": [
+                      0.029,
+                      0.0279,
+                      0.0268,
+                      0.0258,
+                      0.0247,
+                      0.0236,
+                      0.0225,
+                      0.0214,
+                      0.0203,
+                      0.0192,
+                      0.0182,
+                      0.0171,
+                      0.016
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_side_R1",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.2373
+                      ],
+                      [
+                        0.7071,
+                        0.4384
+                      ],
+                      [
+                        0.3827,
+                        0.5728
+                      ],
+                      [
+                        0,
+                        0.62
+                      ],
+                      [
+                        -0.3827,
+                        0.5728
+                      ],
+                      [
+                        -0.7071,
+                        0.4384
+                      ],
+                      [
+                        -0.9239,
+                        0.2373
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.2373
+                      ],
+                      [
+                        -0.7071,
+                        -0.4384
+                      ],
+                      [
+                        -0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0,
+                        -0.62
+                      ],
+                      [
+                        0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0.7071,
+                        -0.4384
+                      ],
+                      [
+                        0.9239,
+                        -0.2373
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        0.072,
+                        0.095,
+                        0.022
+                      ],
+                      [
+                        0.0782,
+                        0.0813,
+                        0.023
+                      ],
+                      [
+                        0.0872,
+                        0.0619,
+                        0.0245
+                      ],
+                      [
+                        0.0966,
+                        0.039,
+                        0.0258
+                      ],
+                      [
+                        0.104,
+                        0.015,
+                        0.026
+                      ],
+                      [
+                        0.1091,
+                        -0.0109,
+                        0.0248
+                      ],
+                      [
+                        0.1131,
+                        -0.0394,
+                        0.0226
+                      ],
+                      [
+                        0.1158,
+                        -0.0682,
+                        0.0201
+                      ],
+                      [
+                        0.117,
+                        -0.095,
+                        0.018
+                      ],
+                      [
+                        0.116,
+                        -0.121,
+                        0.0162
+                      ],
+                      [
+                        0.1131,
+                        -0.1469,
+                        0.0145
+                      ],
+                      [
+                        0.1098,
+                        -0.1693,
+                        0.013
+                      ],
+                      [
+                        0.1076,
+                        -0.185,
+                        0.012
+                      ]
+                    ],
+                    "scale": [
+                      0.024,
+                      0.0231,
+                      0.0222,
+                      0.0213,
+                      0.0203,
+                      0.0194,
+                      0.0185,
+                      0.0176,
+                      0.0167,
+                      0.0158,
+                      0.0148,
+                      0.0139,
+                      0.013
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_side_R2",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.2373
+                      ],
+                      [
+                        0.7071,
+                        0.4384
+                      ],
+                      [
+                        0.3827,
+                        0.5728
+                      ],
+                      [
+                        0,
+                        0.62
+                      ],
+                      [
+                        -0.3827,
+                        0.5728
+                      ],
+                      [
+                        -0.7071,
+                        0.4384
+                      ],
+                      [
+                        -0.9239,
+                        0.2373
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.2373
+                      ],
+                      [
+                        -0.7071,
+                        -0.4384
+                      ],
+                      [
+                        -0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0,
+                        -0.62
+                      ],
+                      [
+                        0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0.7071,
+                        -0.4384
+                      ],
+                      [
+                        0.9239,
+                        -0.2373
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        0.055,
+                        0.098,
+                        -0.028
+                      ],
+                      [
+                        0.064,
+                        0.0819,
+                        -0.0265
+                      ],
+                      [
+                        0.0771,
+                        0.059,
+                        -0.0244
+                      ],
+                      [
+                        0.0909,
+                        0.0323,
+                        -0.0225
+                      ],
+                      [
+                        0.102,
+                        0.005,
+                        -0.022
+                      ],
+                      [
+                        0.11,
+                        -0.0236,
+                        -0.0235
+                      ],
+                      [
+                        0.1165,
+                        -0.0546,
+                        -0.0262
+                      ],
+                      [
+                        0.1213,
+                        -0.0858,
+                        -0.0294
+                      ],
+                      [
+                        0.124,
+                        -0.115,
+                        -0.032
+                      ],
+                      [
+                        0.1236,
+                        -0.1438,
+                        -0.0339
+                      ],
+                      [
+                        0.1207,
+                        -0.1725,
+                        -0.0356
+                      ],
+                      [
+                        0.117,
+                        -0.1975,
+                        -0.037
+                      ],
+                      [
+                        0.11460000000000001,
+                        -0.215,
+                        -0.038
+                      ]
+                    ],
+                    "scale": [
+                      0.029,
+                      0.0279,
+                      0.0268,
+                      0.0258,
+                      0.0247,
+                      0.0236,
+                      0.0225,
+                      0.0214,
+                      0.0203,
+                      0.0192,
+                      0.0182,
+                      0.0171,
+                      0.016
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_back_C",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.2373
+                      ],
+                      [
+                        0.7071,
+                        0.4384
+                      ],
+                      [
+                        0.3827,
+                        0.5728
+                      ],
+                      [
+                        0,
+                        0.62
+                      ],
+                      [
+                        -0.3827,
+                        0.5728
+                      ],
+                      [
+                        -0.7071,
+                        0.4384
+                      ],
+                      [
+                        -0.9239,
+                        0.2373
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.2373
+                      ],
+                      [
+                        -0.7071,
+                        -0.4384
+                      ],
+                      [
+                        -0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0,
+                        -0.62
+                      ],
+                      [
+                        0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0.7071,
+                        -0.4384
+                      ],
+                      [
+                        0.9239,
+                        -0.2373
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        0,
+                        0.092,
+                        -0.078
+                      ],
+                      [
+                        -0.0003,
+                        0.0731,
+                        -0.0842
+                      ],
+                      [
+                        -0.0007,
+                        0.046,
+                        -0.0934
+                      ],
+                      [
+                        -0.0008,
+                        0.0152,
+                        -0.1023
+                      ],
+                      [
+                        0,
+                        -0.015,
+                        -0.108
+                      ],
+                      [
+                        0.0021,
+                        -0.0449,
+                        -0.1091
+                      ],
+                      [
+                        0.0053,
+                        -0.0764,
+                        -0.1075
+                      ],
+                      [
+                        0.0085,
+                        -0.1072,
+                        -0.1046
+                      ],
+                      [
+                        0.0112,
+                        -0.135,
+                        -0.102
+                      ],
+                      [
+                        0.0131,
+                        -0.1607,
+                        -0.0995
+                      ],
+                      [
+                        0.0147,
+                        -0.185,
+                        -0.0966
+                      ],
+                      [
+                        0.0159,
+                        -0.2055,
+                        -0.0939
+                      ],
+                      [
+                        0.0168,
+                        -0.22,
+                        -0.092
+                      ]
+                    ],
+                    "scale": [
+                      0.068,
+                      0.066,
+                      0.064,
+                      0.062,
+                      0.06,
+                      0.058,
+                      0.056,
+                      0.054,
+                      0.052,
+                      0.05,
+                      0.048,
+                      0.046,
+                      0.044
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_bangs_R",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.2373
+                      ],
+                      [
+                        0.7071,
+                        0.4384
+                      ],
+                      [
+                        0.3827,
+                        0.5728
+                      ],
+                      [
+                        0,
+                        0.62
+                      ],
+                      [
+                        -0.3827,
+                        0.5728
+                      ],
+                      [
+                        -0.7071,
+                        0.4384
+                      ],
+                      [
+                        -0.9239,
+                        0.2373
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.2373
+                      ],
+                      [
+                        -0.7071,
+                        -0.4384
+                      ],
+                      [
+                        -0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0,
+                        -0.62
+                      ],
+                      [
+                        0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0.7071,
+                        -0.4384
+                      ],
+                      [
+                        0.9239,
+                        -0.2373
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        -0.044,
+                        0.118,
+                        0.052
+                      ],
+                      [
+                        -0.0326,
+                        0.117,
+                        0.0583
+                      ],
+                      [
+                        -0.0163,
+                        0.1157,
+                        0.0676
+                      ],
+                      [
+                        0.0017,
+                        0.1136,
+                        0.0766
+                      ],
+                      [
+                        0.018,
+                        0.11,
+                        0.082
+                      ],
+                      [
+                        0.0323,
+                        0.1051,
+                        0.0828
+                      ],
+                      [
+                        0.0461,
+                        0.0991,
+                        0.0808
+                      ],
+                      [
+                        0.0589,
+                        0.0916,
+                        0.0768
+                      ],
+                      [
+                        0.07,
+                        0.082,
+                        0.072
+                      ],
+                      [
+                        0.0793,
+                        0.0683,
+                        0.0652
+                      ],
+                      [
+                        0.0873,
+                        0.0512,
+                        0.0564
+                      ],
+                      [
+                        0.0935,
+                        0.0351,
+                        0.0479
+                      ],
+                      [
+                        0.098,
+                        0.024,
+                        0.042
+                      ]
+                    ],
+                    "scale": [
+                      0.022,
+                      0.0213,
+                      0.0207,
+                      0.02,
+                      0.0193,
+                      0.0187,
+                      0.018,
+                      0.0173,
+                      0.0167,
+                      0.016,
+                      0.0153,
+                      0.0147,
+                      0.014
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "hair_bangs_L",
+                  "geometry": {
+                    "std": "sweep",
+                    "profile": [
+                      [
+                        1,
+                        0
+                      ],
+                      [
+                        0.9239,
+                        0.2373
+                      ],
+                      [
+                        0.7071,
+                        0.4384
+                      ],
+                      [
+                        0.3827,
+                        0.5728
+                      ],
+                      [
+                        0,
+                        0.62
+                      ],
+                      [
+                        -0.3827,
+                        0.5728
+                      ],
+                      [
+                        -0.7071,
+                        0.4384
+                      ],
+                      [
+                        -0.9239,
+                        0.2373
+                      ],
+                      [
+                        -1,
+                        0
+                      ],
+                      [
+                        -0.9239,
+                        -0.2373
+                      ],
+                      [
+                        -0.7071,
+                        -0.4384
+                      ],
+                      [
+                        -0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0,
+                        -0.62
+                      ],
+                      [
+                        0.3827,
+                        -0.5728
+                      ],
+                      [
+                        0.7071,
+                        -0.4384
+                      ],
+                      [
+                        0.9239,
+                        -0.2373
+                      ],
+                      [
+                        1,
+                        0
+                      ]
+                    ],
+                    "path": [
+                      [
+                        -0.044,
+                        0.118,
+                        0.052
+                      ],
+                      [
+                        -0.0496,
+                        0.1146,
+                        0.0548
+                      ],
+                      [
+                        -0.0576,
+                        0.1097,
+                        0.059
+                      ],
+                      [
+                        -0.0664,
+                        0.1036,
+                        0.0627
+                      ],
+                      [
+                        -0.074,
+                        0.096,
+                        0.064
+                      ],
+                      [
+                        -0.0806,
+                        0.0855,
+                        0.0616
+                      ],
+                      [
+                        -0.0869,
+                        0.0726,
+                        0.0568
+                      ],
+                      [
+                        -0.0922,
+                        0.0604,
+                        0.0515
+                      ],
+                      [
+                        -0.096,
+                        0.052,
+                        0.048
+                      ]
+                    ],
+                    "scale": [
+                      0.021,
+                      0.02,
+                      0.019,
+                      0.018,
+                      0.017,
+                      0.016,
+                      0.015,
+                      0.014,
+                      0.013
+                    ],
+                    "caps": true
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0086,
+                          0.0116,
+                          0.0242
+                        ],
+                        "specular_roughness": 0.3,
+                        "base_metalness": 0.06
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "node",
+          "name": "shoulder_L",
+          "translation": [
+            -0.165,
+            1.348,
+            0
+          ],
+          "rotation": {
+            "euler": [
+              0.1745,
+              0,
+              -0.1396
+            ]
+          },
+          "children": [
+            {
+              "type": "mesh",
+              "name": "shoulder_cap_L",
+              "scale": [
+                0.96,
+                0.9,
+                0.84
+              ],
+              "geometry": {
+                "std": "sphere",
+                "radius": 0.044,
+                "segments": 24,
+                "rings": 16
+              },
+              "materials": [
+                {
+                  "inputs": {
+                    "base_color": [
+                      0.0056,
+                      0.0137,
+                      0.0395
+                    ],
+                    "specular_roughness": 0.74,
+                    "base_metalness": 0.04
+                  }
+                }
+              ]
+            },
+            {
+              "type": "mesh",
+              "name": "upper_arm_L",
+              "translation": [
+                0,
+                -0.135,
+                0
+              ],
+              "geometry": {
+                "std": "capsule",
+                "radius": 0.04,
+                "height": 0.32,
+                "segments": 24,
+                "rings": 14
+              },
+              "materials": [
+                {
+                  "inputs": {
+                    "base_color": [
+                      0.0056,
+                      0.0137,
+                      0.0395
+                    ],
+                    "specular_roughness": 0.74,
+                    "base_metalness": 0.04
+                  }
+                }
+              ]
+            },
+            {
+              "type": "node",
+              "name": "elbow_L",
+              "translation": [
+                0,
+                -0.27,
+                0
+              ],
+              "rotation": {
+                "euler": [
+                  -0.8029,
+                  0,
+                  0.3491
+                ]
+              },
+              "children": [
+                {
+                  "type": "mesh",
+                  "name": "forearm_L",
+                  "translation": [
+                    0,
+                    -0.125,
+                    0
+                  ],
+                  "geometry": {
+                    "std": "capsule",
+                    "radius": 0.034,
+                    "height": 0.295,
+                    "segments": 24,
+                    "rings": 14
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0056,
+                          0.0137,
+                          0.0395
+                        ],
+                        "specular_roughness": 0.74,
+                        "base_metalness": 0.04
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "cuff_L",
+                  "translation": [
+                    0,
+                    -0.236,
+                    0
+                  ],
+                  "geometry": {
+                    "std": "cylinder",
+                    "radius": 0.036,
+                    "height": 0.032,
+                    "segments": 24
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0232,
+                          0.0467,
+                          0.107
+                        ],
+                        "specular_roughness": 0.46,
+                        "base_metalness": 0.12
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "node",
+                  "name": "wrist_L",
+                  "translation": [
+                    0,
+                    -0.258,
+                    0
+                  ],
+                  "rotation": {
+                    "euler": [
+                      0,
+                      0.2618,
+                      0
+                    ]
+                  },
+                  "children": [
+                    {
+                      "type": "mesh",
+                      "name": "palm_L",
+                      "translation": [
+                        0,
+                        -0.036,
+                        0
+                      ],
+                      "geometry": {
+                        "std": "rounded_box",
+                        "size": [
+                          0.062,
+                          0.066,
+                          0.019
+                        ],
+                        "radius": 0.009,
+                        "segments": 8
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.8228,
+                              0.5457,
+                              0.3916
+                            ],
+                            "specular_roughness": 0.46,
+                            "base_metalness": 0
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_L_thumb_base",
+                      "translation": [
+                        0.031,
+                        -0.032,
+                        0.008
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.1728,
+                          0,
+                          0.5149
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_L_thumb_prox",
+                          "translation": [
+                            0,
+                            -0.0126,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.008,
+                            "height": 0.0364,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_L_thumb_knuckle",
+                          "translation": [
+                            0,
+                            -0.0252,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.288,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_L_thumb_dist",
+                              "translation": [
+                                0,
+                                -0.010799999999999999,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0068,
+                                "height": 0.0312,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_L_index_base",
+                      "translation": [
+                        0.02,
+                        -0.065,
+                        0.002
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.2356,
+                          0,
+                          0.1484
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_L_index_prox",
+                          "translation": [
+                            0,
+                            -0.01652,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.0068,
+                            "height": 0.04256,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_L_index_knuckle",
+                          "translation": [
+                            0,
+                            -0.03304,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.3927,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_L_index_dist",
+                              "translation": [
+                                0,
+                                -0.014159999999999999,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0057799999999999995,
+                                "height": 0.03648,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_L_middle_base",
+                      "translation": [
+                        0.005,
+                        -0.067,
+                        0.002
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.2749,
+                          0,
+                          0
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_L_middle_prox",
+                          "translation": [
+                            0,
+                            -0.0182,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.007,
+                            "height": 0.046200000000000005,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_L_middle_knuckle",
+                          "translation": [
+                            0,
+                            -0.0364,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.4581,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_L_middle_dist",
+                              "translation": [
+                                0,
+                                -0.0156,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0059499999999999996,
+                                "height": 0.039599999999999996,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_L_ring_base",
+                      "translation": [
+                        -0.011,
+                        -0.065,
+                        0.001
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.3142,
+                          0,
+                          -0.1222
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_L_ring_prox",
+                          "translation": [
+                            0,
+                            -0.01652,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.0066,
+                            "height": 0.04228,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_L_ring_knuckle",
+                          "translation": [
+                            0,
+                            -0.03304,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.5236,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_L_ring_dist",
+                              "translation": [
+                                0,
+                                -0.014159999999999999,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0056099999999999995,
+                                "height": 0.036239999999999994,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_L_pinky_base",
+                      "translation": [
+                        -0.024,
+                        -0.061,
+                        0
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.3456,
+                          0,
+                          -0.2269
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_L_pinky_prox",
+                          "translation": [
+                            0,
+                            -0.013160000000000002,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.0058,
+                            "height": 0.03444,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_L_pinky_knuckle",
+                          "translation": [
+                            0,
+                            -0.026320000000000003,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.576,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_L_pinky_dist",
+                              "translation": [
+                                0,
+                                -0.01128,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0049299999999999995,
+                                "height": 0.029519999999999998,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "node",
+          "name": "shoulder_R",
+          "translation": [
+            0.165,
+            1.348,
+            0
+          ],
+          "rotation": {
+            "euler": [
+              -0.6283,
+              0.2094,
+              0.4538
+            ]
+          },
+          "children": [
+            {
+              "type": "mesh",
+              "name": "shoulder_cap_R",
+              "scale": [
+                0.96,
+                0.9,
+                0.84
+              ],
+              "geometry": {
+                "std": "sphere",
+                "radius": 0.044,
+                "segments": 24,
+                "rings": 16
+              },
+              "materials": [
+                {
+                  "inputs": {
+                    "base_color": [
+                      0.0056,
+                      0.0137,
+                      0.0395
+                    ],
+                    "specular_roughness": 0.74,
+                    "base_metalness": 0.04
+                  }
+                }
+              ]
+            },
+            {
+              "type": "mesh",
+              "name": "upper_arm_R",
+              "translation": [
+                0,
+                -0.135,
+                0
+              ],
+              "geometry": {
+                "std": "capsule",
+                "radius": 0.04,
+                "height": 0.32,
+                "segments": 24,
+                "rings": 14
+              },
+              "materials": [
+                {
+                  "inputs": {
+                    "base_color": [
+                      0.0056,
+                      0.0137,
+                      0.0395
+                    ],
+                    "specular_roughness": 0.74,
+                    "base_metalness": 0.04
+                  }
+                }
+              ]
+            },
+            {
+              "type": "node",
+              "name": "elbow_R",
+              "translation": [
+                0,
+                -0.27,
+                0
+              ],
+              "rotation": {
+                "euler": [
+                  -1.0821,
+                  -0.2443,
+                  0.2443
+                ]
+              },
+              "children": [
+                {
+                  "type": "mesh",
+                  "name": "forearm_R",
+                  "translation": [
+                    0,
+                    -0.125,
+                    0
+                  ],
+                  "geometry": {
+                    "std": "capsule",
+                    "radius": 0.034,
+                    "height": 0.295,
+                    "segments": 24,
+                    "rings": 14
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0056,
+                          0.0137,
+                          0.0395
+                        ],
+                        "specular_roughness": 0.74,
+                        "base_metalness": 0.04
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "mesh",
+                  "name": "cuff_R",
+                  "translation": [
+                    0,
+                    -0.236,
+                    0
+                  ],
+                  "geometry": {
+                    "std": "cylinder",
+                    "radius": 0.036,
+                    "height": 0.032,
+                    "segments": 24
+                  },
+                  "materials": [
+                    {
+                      "inputs": {
+                        "base_color": [
+                          0.0232,
+                          0.0467,
+                          0.107
+                        ],
+                        "specular_roughness": 0.46,
+                        "base_metalness": 0.12
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "node",
+                  "name": "wrist_R",
+                  "translation": [
+                    0,
+                    -0.258,
+                    0
+                  ],
+                  "rotation": {
+                    "euler": [
+                      -0.4538,
+                      -1.1345,
+                      0.3142
+                    ]
+                  },
+                  "children": [
+                    {
+                      "type": "mesh",
+                      "name": "palm_R",
+                      "translation": [
+                        0,
+                        -0.036,
+                        0
+                      ],
+                      "geometry": {
+                        "std": "rounded_box",
+                        "size": [
+                          0.062,
+                          0.066,
+                          0.019
+                        ],
+                        "radius": 0.009,
+                        "segments": 8
+                      },
+                      "materials": [
+                        {
+                          "inputs": {
+                            "base_color": [
+                              0.8228,
+                              0.5457,
+                              0.3916
+                            ],
+                            "specular_roughness": 0.46,
+                            "base_metalness": 0
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_R_thumb_base",
+                      "translation": [
+                        -0.031,
+                        -0.032,
+                        0.008
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.0628,
+                          0,
+                          -0.6444
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_R_thumb_prox",
+                          "translation": [
+                            0,
+                            -0.0126,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.008,
+                            "height": 0.0364,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_R_thumb_knuckle",
+                          "translation": [
+                            0,
+                            -0.0252,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.1047,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_R_thumb_dist",
+                              "translation": [
+                                0,
+                                -0.010799999999999999,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0068,
+                                "height": 0.0312,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_R_index_base",
+                      "translation": [
+                        -0.02,
+                        -0.065,
+                        0.002
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.0471,
+                          0,
+                          -0.2409
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_R_index_prox",
+                          "translation": [
+                            0,
+                            -0.01652,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.0068,
+                            "height": 0.04256,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_R_index_knuckle",
+                          "translation": [
+                            0,
+                            -0.03304,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.0785,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_R_index_dist",
+                              "translation": [
+                                0,
+                                -0.014159999999999999,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0057799999999999995,
+                                "height": 0.03648,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_R_middle_base",
+                      "translation": [
+                        -0.005,
+                        -0.067,
+                        0.002
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.0628,
+                          0,
+                          0
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_R_middle_prox",
+                          "translation": [
+                            0,
+                            -0.0182,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.007,
+                            "height": 0.046200000000000005,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_R_middle_knuckle",
+                          "translation": [
+                            0,
+                            -0.0364,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.1047,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_R_middle_dist",
+                              "translation": [
+                                0,
+                                -0.0156,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0059499999999999996,
+                                "height": 0.039599999999999996,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_R_ring_base",
+                      "translation": [
+                        0.011,
+                        -0.065,
+                        0.001
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.0942,
+                          0,
+                          0.1962
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_R_ring_prox",
+                          "translation": [
+                            0,
+                            -0.01652,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.0066,
+                            "height": 0.04228,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_R_ring_knuckle",
+                          "translation": [
+                            0,
+                            -0.03304,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.1571,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_R_ring_dist",
+                              "translation": [
+                                0,
+                                -0.014159999999999999,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0056099999999999995,
+                                "height": 0.036239999999999994,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "node",
+                      "name": "f_R_pinky_base",
+                      "translation": [
+                        0.024,
+                        -0.061,
+                        0
+                      ],
+                      "rotation": {
+                        "euler": [
+                          0.1257,
+                          0,
+                          0.3379
+                        ]
+                      },
+                      "children": [
+                        {
+                          "type": "mesh",
+                          "name": "f_R_pinky_prox",
+                          "translation": [
+                            0,
+                            -0.013160000000000002,
+                            0
+                          ],
+                          "geometry": {
+                            "std": "capsule",
+                            "radius": 0.0058,
+                            "height": 0.03444,
+                            "segments": 12,
+                            "rings": 8
+                          },
+                          "materials": [
+                            {
+                              "inputs": {
+                                "base_color": [
+                                  0.8228,
+                                  0.5457,
+                                  0.3916
+                                ],
+                                "specular_roughness": 0.46,
+                                "base_metalness": 0
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "type": "node",
+                          "name": "f_R_pinky_knuckle",
+                          "translation": [
+                            0,
+                            -0.026320000000000003,
+                            0
+                          ],
+                          "rotation": {
+                            "euler": [
+                              0.2094,
+                              0,
+                              0
+                            ]
+                          },
+                          "children": [
+                            {
+                              "type": "mesh",
+                              "name": "f_R_pinky_dist",
+                              "translation": [
+                                0,
+                                -0.01128,
+                                0
+                              ],
+                              "geometry": {
+                                "std": "capsule",
+                                "radius": 0.0049299999999999995,
+                                "height": 0.029519999999999998,
+                                "segments": 12,
+                                "rings": 8
+                              },
+                              "materials": [
+                                {
+                                  "inputs": {
+                                    "base_color": [
+                                      0.8228,
+                                      0.5457,
+                                      0.3916
+                                    ],
+                                    "specular_roughness": 0.46,
+                                    "base_metalness": 0
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "light",
+      "name": "key_softbox",
+      "shape": "rectangle",
+      "translation": [
+        -1.5,
+        2.2,
+        2.2
+      ],
+      "target": [
+        0,
+        1.38,
+        0
+      ],
+      "energy": 290,
+      "size": 1.4,
+      "size_y": 1.8,
+      "color": [
+        1,
+        0.95,
+        0.9
+      ]
+    },
+    {
+      "type": "light",
+      "name": "rim_astra",
+      "shape": "rectangle",
+      "translation": [
+        1.7,
+        2.1,
+        -1.2
+      ],
+      "target": [
+        0,
+        1.42,
+        0
+      ],
+      "energy": 460,
+      "size": 1.2,
+      "size_y": 1.8,
+      "color": [
+        0.74,
+        0.87,
+        1
+      ]
+    },
+    {
+      "type": "light",
+      "name": "fill_soft",
+      "shape": "rectangle",
+      "translation": [
+        2,
+        1.4,
+        1.9
+      ],
+      "target": [
+        0,
+        1.32,
+        0
+      ],
+      "energy": 90,
+      "size": 1.6,
+      "color": [
+        0.82,
+        0.89,
+        1
+      ]
+    },
+    {
+      "type": "light",
+      "name": "env_navy",
+      "shape": "environment",
+      "energy": 0.045,
+      "color": [
+        0.16,
+        0.24,
+        0.42
+      ]
+    },
+    {
+      "type": "camera",
+      "name": "portrait_cam",
+      "translation": [
+        0.22,
+        1.44,
+        1.84
+      ],
+      "target": [
+        0.05,
+        1.31,
+        0.04
+      ]
+    }
+  ],
+  "render": {
+    "resolution": [
+      768,
+      960
+    ]
+  }
+}

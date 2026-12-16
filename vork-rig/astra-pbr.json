@@ -1,0 +1,15 @@
+{
+  "version": 5,
+  "description": "Fast full-colour OpenPBR profile for RTX 3050 Ti 4GB: real materials, studio lights, 16 samples.",
+  "primary": "raster",
+  "shading": "material",
+  "secondary": {
+    "bounces": 2,
+    "diffuse": { "bounces": 1 },
+    "glossy": { "bounces": 1 }
+  },
+  "sampling": {
+    "samples": 16
+  },
+  "reconstruct": "none"
+}

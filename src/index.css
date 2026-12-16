@@ -98,3 +98,12 @@ td:first-child { font-weight:600; min-width:180px; }
 .astra-svg { border: 1px solid rgba(238, 242, 247, 0.14); border-radius: 18px; box-shadow: 0 18px 40px rgba(5, 8, 17, 0.55), inset 0 1px 0 rgba(238, 242, 247, 0.12); }
 .astra-cmds { justify-content: center; gap: 0.35rem; margin-top: 0.25rem; }
 .astra-person-svg { max-width: 248px; width: 100%; height: auto; }
+
+.vork-showcase { display: flex; flex-direction: column; gap: 14px; }
+.vork-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.vork-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.vork-card { margin: 0; background: #0c1424; border: 1px solid rgba(148, 169, 199, 0.22); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.vork-img { width: 100%; height: auto; display: block; aspect-ratio: 4 / 5; object-fit: cover; background: #09101d; }
+.vork-meta { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.vork-meta strong { color: #f5ede0; }
+.vork-meta span { color: #a7b8d0; line-height: 1.35; }

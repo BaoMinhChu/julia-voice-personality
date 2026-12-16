@@ -729,6 +729,40 @@ export default function App() {
         </div>
       </section>
 
+      <section className="card vork-showcase" aria-labelledby="vork-rig-title" data-testid="vork-renders-section">
+        <div className="vork-head">
+          <div>
+            <h2 id="vork-rig-title">Vork 3D Person Rig Prototype (Rust + Slang · GPU)</h2>
+            <p className="meta">
+              Rendered live with <b>Vork v0.9.1</b> (zero Blender) · OpenPBR materials · 3-point Astra studio lighting · hierarchical skeleton + 10 articulated fingers · 768x960 GPU (~2.0-2.4s warm)
+            </p>
+          </div>
+          <span className="pill">vork-rig/build-julia-vork.mjs</span>
+        </div>
+        <div className="vork-grid">
+          {[
+            { id: "idle", label: "Poised Idle", detail: "Executive navy blazer, slate V-lapels, cream silk blouse, 10 articulated fingers · 2.43s GPU" },
+            { id: "present", label: "Present / Brief", detail: "Speaking lip-sync, subtle brow lift, hair sway, open-hand presenting gesture · 1.96s GPU" },
+            { id: "wave", label: "Warm Wave", detail: "Friendly wave with full elbow/wrist/5-finger articulation in frame · 2.07s GPU" },
+          ].map((item) => (
+            <figure key={item.id} className="vork-card" data-testid={`vork-render-${item.id}`}>
+              <img
+                className="vork-img"
+                src={`./vork-renders/julia-vork-${item.id}.png`}
+                alt={`Julia Astra 3D person rig rendered in Vork - ${item.label}`}
+                width={768}
+                height={960}
+                loading="lazy"
+              />
+              <figcaption className="vork-meta">
+                <strong>{item.label}</strong>
+                <span>{item.detail}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
       <section className="card tester">
         <div className="col">
           <h2>Live Voice &amp; Personality Tester</h2>
