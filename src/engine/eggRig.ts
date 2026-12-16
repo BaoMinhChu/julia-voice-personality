@@ -22,6 +22,59 @@ export const EGG_MOOD_PALETTES: Record<EmotionId, EggMoodPalette> = {
   celebrating: { rimHex: "#FFD84D", glowHex: "#FFD84D", cheekHex: "#D98A3A", mouthHex: "#FFE585", bgTint: "#241E12" },
 };
 
+
+/** Curated flat high-contrast mood themes borrowed from Type Garden saved-reel analysis. */
+export type EggThemeId = "rose-noir" | "midnight" | "moss" | "citrus";
+export const EGG_THEME_IDS: readonly EggThemeId[] = ["rose-noir", "midnight", "moss", "citrus"] as const;
+
+export interface EggThemeSwatch {
+  id: EggThemeId;
+  label: string;
+  swatchHex: string;
+  override?: Partial<EggMoodPalette>;
+}
+
+export const EGG_THEME_SWATCHES: Record<EggThemeId, EggThemeSwatch> = {
+  "rose-noir": { id: "rose-noir", label: "Rose Noir", swatchHex: "#E8C39E" },
+  midnight: {
+    id: "midnight",
+    label: "Midnight",
+    swatchHex: "#7FD4FF",
+    override: { rimHex: "#8CD8FF", glowHex: "#7FD4FF", cheekHex: "#3C6E9C", mouthHex: "#B5E6FF", bgTint: "#101724" },
+  },
+  moss: {
+    id: "moss",
+    label: "Moss",
+    swatchHex: "#8CE0A8",
+    override: { rimHex: "#9BE5B2", glowHex: "#7ED99C", cheekHex: "#4B7F5C", mouthHex: "#C2F2D1", bgTint: "#111D16" },
+  },
+  citrus: {
+    id: "citrus",
+    label: "Citrus",
+    swatchHex: "#FFD166",
+    override: { rimHex: "#FFD86E", glowHex: "#FFC44D", cheekHex: "#B87A35", mouthHex: "#FFE89E", bgTint: "#221A10" },
+  },
+};
+
+/** Resolve final Egg palette by merging emotion palette with optional Type-Garden theme swatch. Pure. */
+export function resolveEggPalette(emotion: EmotionId, theme: EggThemeId = "rose-noir"): EggMoodPalette {
+  const base = EGG_MOOD_PALETTES[emotion];
+  const ov = EGG_THEME_SWATCHES[theme]?.override;
+  return ov ? { ...base, ...ov } : base;
+}
+
+/**
+ * Type-Garden growth/wither reaction math: typing grows bloom (+0..+1),
+ * Backspace plays a reversible wither (-0.5..0), clearing resets cleanly. Pure.
+ */
+export function computeInputBloom(prevLen: number, nextLen: number, currentBloom: number): number {
+  const cur = Number.isFinite(currentBloom) ? currentBloom : 0;
+  if (nextLen === 0) return prevLen > 0 ? -0.35 : 0;
+  if (nextLen > prevLen) return Math.min(1, Math.max(0.18, cur + 0.14));
+  if (nextLen < prevLen) return Math.max(-0.5, cur - 0.28);
+  return cur;
+}
+
 export interface EggRigInput {
   emotion: EmotionId;
   antenna: AntennaSignal;
@@ -31,6 +84,8 @@ export interface EggRigInput {
   /** 0..1, clamped */ voiceLevel: number;
   /** seconds, monotonic clock */ timeSec: number;
   /** 0..1 progress through the current phase, clamped */ phaseProgress: number;
+  /** Optional Type-Garden named theme swatch (default rose-noir). */ theme?: EggThemeId;
+  /** Optional -1..+1 keystroke growth (+) / backspace wither (-) energy. */ inputBloom?: number;
 }
 
 export interface EggRigFrame {
@@ -47,6 +102,7 @@ export interface EggRigFrame {
   palette: EggMoodPalette;
   phase: EggRigPhase;
   voiceLevel: number;
+  /** 0..1 organic bloom ring scale (Type-Garden keystroke growth / wither). */ bloomScale: number;
 }
 
 const TAU = Math.PI * 2;
@@ -113,7 +169,9 @@ export function computeEggRigFrame(input: EggRigInput): EggRigFrame {
   const i = input;
   const a = i.antenna;
 
-  const angle = antennaAngle(i, t, p, v);
+  const bloomRaw = clamp(i.inputBloom ?? 0, -1, 1);
+  const bloomOffsetDeg = bloomRaw < 0 ? bloomRaw * 7 : bloomRaw * 3.5;
+  const angle = antennaAngle(i, t, p, v) + bloomOffsetDeg;
   // Egg body lags the antenna and moves only ~0.22x as far, so the two are never in mechanical lockstep.
   const lagAngle = antennaAngle(i, t - EGG_LAG_SEC, clamp01(p - 0.08), v);
   const breath = Math.sin(t * TAU * 0.22);
@@ -122,7 +180,7 @@ export function computeEggRigFrame(input: EggRigInput): EggRigFrame {
   const bend = clamp((angle - lagAngle) * 0.6 + angle * 0.12, -9, 9);
 
   let glow = a.glowIntensity * (0.8 + 0.2 * Math.sin(t * TAU * Math.max(0.1, a.pulseHz)));
-  let tipScale = 1 + 0.04 * Math.sin(t * TAU * 0.5);
+  let tipScale = 1 + 0.04 * Math.sin(t * TAU * 0.5) + bloomRaw * 0.14;
   if (i.phase === "listening") glow = glow + 0.25 + v * 0.3;
   if (i.phase === "speaking") {
     glow = glow * 0.8 + v * 0.4;
@@ -152,8 +210,9 @@ export function computeEggRigFrame(input: EggRigInput): EggRigFrame {
     mouthCurve: clamp(i.mouth.curve, -1, 1),
     mouthAsymmetry: clamp(i.mouth.asymmetry, -1, 1),
     eyeScaleY: blink(t),
-    palette: EGG_MOOD_PALETTES[i.emotion],
+    palette: resolveEggPalette(i.emotion, i.theme),
     phase: i.phase,
     voiceLevel: v,
+    bloomScale: clamp01(0.15 + Math.max(0, bloomRaw) * 0.85 + v * 0.25 - Math.max(0, -bloomRaw) * 0.15),
   };
 }

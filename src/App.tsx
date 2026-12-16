@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   EMOTION_IDS,
+  EGG_THEME_IDS,
+  EGG_THEME_SWATCHES,
   EMOTIONS,
   GEMINI_VOICES,
   LATENCY_PROFILES,
@@ -9,23 +11,27 @@ import {
   JULIA_PERSONA,
   JULIA_SAMPLE_LINES,
   JuliaSynthesizer,
+  SpeechActivityDetector,
   CORE_PERSONALITY_SCENARIOS,
   EXTRA_EMOTION_PROMPTS,
   VOICE_ENGINE_BENCHMARK,
   buildSpeechPlan,
   checkGeminiProxyHealth,
+  computeInputBloom,
   probeTokenWorker,
   resolveInitialProxyUrl,
   resolveInitialWorkerUrl,
   respondAsJulia,
   type AntennaSignal,
   type EggRigPhase,
+  type EggThemeId,
   type EmotionId,
   type GeminiVoiceName,
   type JuliaReply,
   type LatencyProfileId,
   type MouthSignal,
   type SpeakResult,
+  type VadState,
   type VoiceLatencyMetrics,
 } from "./engine";
 import { AnimatedEggRig, type EggEngine } from "./components/AnimatedEggRig";
@@ -282,6 +288,28 @@ export default function App() {
   const micCleanup = useRef<(() => void) | null>(null);
   const recRef = useRef<SpeechRecLike | null>(null);
   const micSupported = useMemo(() => getRecognitionCtor() !== null, []);
+  const [eggTheme, setEggTheme] = useState<EggThemeId>("rose-noir");
+  const [inputBloom, setInputBloom] = useState(0);
+  const [vadEnabled, setVadEnabled] = useState(false);
+  const [vadState, setVadState] = useState<VadState>("silence");
+  const [bargeInCount, setBargeInCount] = useState(0);
+  const vadCleanup = useRef<(() => void) | null>(null);
+  const demoPhaseRef = useRef<EggRigPhase>(demoPhase);
+  demoPhaseRef.current = demoPhase;
+
+  const stopVad = () => {
+    vadCleanup.current?.();
+    vadCleanup.current = null;
+    setVadEnabled(false);
+    setVadState("silence");
+  };
+
+  // Smoothly relax keystroke bloom back toward 0 when user pauses typing
+  useEffect(() => {
+    if (Math.abs(inputBloom) < 0.02) return;
+    const t = setTimeout(() => setInputBloom((b) => (Math.abs(b) < 0.06 ? 0 : b * 0.65)), 240);
+    return () => clearTimeout(t);
+  }, [inputBloom]);
 
   const endMic = () => {
     recRef.current?.abort();
@@ -300,6 +328,7 @@ export default function App() {
       if (settleTimer.current) clearTimeout(settleTimer.current);
       recRef.current?.abort();
       micCleanup.current?.();
+      vadCleanup.current?.();
     },
     [synth],
   );
@@ -495,6 +524,63 @@ export default function App() {
     }
   };
 
+  const toggleBargeIn = async () => {
+    if (vadEnabled) {
+      stopVad();
+      setStatus("Hands-free local VAD barge-in off.");
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setStatus("Local VAD unavailable: browser does not expose microphone mediaDevices.");
+      return;
+    }
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let raf = 0;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) throw new Error("AudioContext unavailable");
+      ctx = new Ctx();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      const detector = new SpeechActivityDetector();
+      setVadEnabled(true);
+      setVadState("calibrating");
+      setStatus("Local VAD Barge-In ON (100% in-browser, zero cloud audio upload).");
+
+      const tick = () => {
+        analyser.getFloatTimeDomainData(buf);
+        const res = detector.processFrame(buf, demoPhaseRef.current === "speaking");
+        setVadState(res.state);
+        if (res.bargeInTriggered) {
+          setBargeInCount(res.bargeInCount);
+          runRef.current++;
+          if (settleTimer.current) clearTimeout(settleTimer.current);
+          synth.stop();
+          setSpeechLevel(0);
+          setDemoPhaseMs(undefined);
+          setDemoPhase("listening");
+          setStatus(`Barge-in #${res.bargeInCount}: local VAD interrupted Julia immediately.`);
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+      vadCleanup.current = () => {
+        cancelAnimationFrame(raf);
+        stream?.getTracks().forEach((t) => t.stop());
+        void ctx?.close().catch(() => {});
+      };
+    } catch {
+      stream?.getTracks().forEach((t) => t.stop());
+      void ctx?.close().catch(() => {});
+      setVadEnabled(false);
+      setStatus("Local VAD mic permission unavailable — barge-in stays off.");
+    }
+  };
+
   const eggVoiceLevel = demoPhase === "listening" ? micLevel : speechLevel;
   const demoEngine: EggEngine = demoReply?.engine ?? "none";
 
@@ -531,7 +617,7 @@ export default function App() {
             <input
               type="text"
               value={demoText}
-              onChange={(e) => setDemoText(e.target.value)}
+              onChange={(e) => { const next = e.target.value; setInputBloom((b) => computeInputBloom(demoText.length, next.length, b)); setDemoText(next); }}
               placeholder="Say something to the egg"
               aria-label="Say something to the egg"
               autoComplete="off"
@@ -552,6 +638,16 @@ export default function App() {
             </button>
             <button type="button" className="btn ghost" onClick={stopDemo}>
               Stop
+            </button>
+            <button
+              type="button"
+              className={`btn ${vadEnabled ? "primary" : ""}`}
+              data-testid="barge-in-toggle"
+              aria-pressed={vadEnabled}
+              title="100% local in-browser VAD: speak over Julia to interrupt immediately (zero cloud upload)"
+              onClick={() => void toggleBargeIn()}
+            >
+              {vadEnabled ? `VAD Barge-In: ${vadState}` : "Local VAD Barge-In"}
             </button>
           </form>
 
@@ -601,7 +697,29 @@ export default function App() {
                 ))}
               </div>
             </div>
+            <div role="group" aria-label="Egg Mood Palette">
+              <span className="latency-title">Egg palette (Type Garden)</span>
+              <div className="chips" data-testid="egg-theme-swatches">
+                {EGG_THEME_IDS.map((tid) => (
+                  <button
+                    key={tid}
+                    type="button"
+                    className={`chip ${eggTheme === tid ? "on" : ""}`}
+                    data-testid={`theme-swatch-${tid}`}
+                    aria-pressed={eggTheme === tid}
+                    onClick={() => setEggTheme(tid)}
+                  >
+                    {EGG_THEME_SWATCHES[tid].label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
+          {vadEnabled && (
+            <p className="meta" data-testid="vad-status">
+              Local VAD: <b>{vadState}</b> · barge-ins: {bargeInCount} · 100% in-browser (zero audio upload)
+            </p>
+          )}
 
           <div className="bubble" aria-live="polite" data-testid="julia-reply">
             {demoReply ? (
@@ -638,6 +756,8 @@ export default function App() {
             voiceLevel={eggVoiceLevel}
             phaseDurationMs={demoPhaseMs}
             engine={demoEngine}
+            theme={eggTheme}
+            inputBloom={inputBloom}
           />
         </div>
       </section>

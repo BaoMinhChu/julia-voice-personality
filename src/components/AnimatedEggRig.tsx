@@ -4,6 +4,7 @@ import {
   type AntennaSignal,
   type EggRigFrame,
   type EggRigPhase,
+  type EggThemeId,
   type EmotionId,
   type LatencyProfileId,
   type MouthSignal,
@@ -22,6 +23,10 @@ export interface AnimatedEggRigProps {
   /** how long the current phase lasts, for progress easing (pre-dip / latency-hold / settling) */
   phaseDurationMs?: number;
   engine?: EggEngine;
+  /** Type-Garden named theme swatch (default rose-noir). */
+  theme?: EggThemeId;
+  /** Type-Garden keystroke growth (+) / backspace wither (-) energy (-1..1). */
+  inputBloom?: number;
 }
 
 const PHASE_LABEL: Record<EggRigPhase, string> = {
@@ -93,10 +98,11 @@ function mouthShapes(frame: EggRigFrame) {
   return { upper, cavity, lipY, ctrlY, cx };
 }
 
-export function AnimatedEggRig({ emotion, antenna, mouth, latencyProfile, phase, voiceLevel, phaseDurationMs, engine = "none" }: AnimatedEggRigProps) {
+export function AnimatedEggRig({ emotion, antenna, mouth, latencyProfile, phase, voiceLevel, phaseDurationMs, engine = "none", theme = "rose-noir", inputBloom = 0 }: AnimatedEggRigProps) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const reduced = usePrefersReducedMotion();
-  const propsRef = useRef({ emotion, antenna, mouth, latencyProfile, phase, voiceLevel, phaseDurationMs });
-  propsRef.current = { emotion, antenna, mouth, latencyProfile, phase, voiceLevel, phaseDurationMs };
+  const propsRef = useRef({ emotion, antenna, mouth, latencyProfile, phase, voiceLevel, phaseDurationMs, theme, inputBloom });
+  propsRef.current = { emotion, antenna, mouth, latencyProfile, phase, voiceLevel, phaseDurationMs, theme, inputBloom };
   const phaseStart = useRef<{ phase: EggRigPhase; at: number }>({ phase, at: 0 });
 
   const compute = (nowMs: number, staticFrame: boolean) => {
@@ -119,6 +125,8 @@ export function AnimatedEggRig({ emotion, antenna, mouth, latencyProfile, phase,
         voiceLevel: p.voiceLevel,
         timeSec: staticFrame ? 0 : nowMs / 1000,
         phaseProgress: progress,
+        theme: p.theme,
+        inputBloom: p.inputBloom,
       }),
     };
   };
@@ -142,7 +150,7 @@ export function AnimatedEggRig({ emotion, antenna, mouth, latencyProfile, phase,
   useEffect(() => {
     if (reduced) setView(compute(0, true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reduced, emotion, phase, voiceLevel, antenna, mouth, latencyProfile]);
+  }, [reduced, emotion, phase, voiceLevel, antenna, mouth, latencyProfile, theme, inputBloom]);
 
   const { frame, t } = view;
   const pal = frame.palette;
@@ -160,11 +168,12 @@ export function AnimatedEggRig({ emotion, antenna, mouth, latencyProfile, phase,
 
   return (
     <div className="egg-rig" data-testid="egg-rig">
-      <svg viewBox="0 0 180 210" className="egg-rig-svg" role="img" aria-label={`Julia egg, ${PHASE_LABEL[phase]}, ${emotion}, antenna ${antenna.mode}, mouth ${mouth.shape}`}>
+      <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 210" className="egg-rig-svg" role="img" aria-label={`Julia egg, ${PHASE_LABEL[phase]}, ${emotion}, antenna ${antenna.mode}, mouth ${mouth.shape}`}>
         <g transform={`translate(0 ${frame.eggBreathY.toFixed(2)}) rotate(${frame.eggTiltDeg.toFixed(2)} 90 200)`}>
           <ellipse cx="90" cy="206" rx="46" ry="3.5" fill="#000" opacity="0.35" />
           {/* antenna: flexible quadratic stem + layered glowing tip */}
           <path d={stem} fill="none" stroke="#6b625a" strokeWidth="3" strokeLinecap="round" data-testid="egg-antenna-stem" />
+          <circle cx={tipX} cy={tipY} r={(12 + frame.bloomScale * 12) * frame.tipScale} fill="none" stroke={pal.rimHex} strokeWidth="1.2" opacity={0.18 + frame.bloomScale * 0.45} data-testid="egg-bloom-ring" />
           <circle cx={tipX} cy={tipY} r={16 * frame.tipScale} fill={pal.glowHex} opacity={0.1 + frame.antennaGlow * 0.18} />
           <circle cx={tipX} cy={tipY} r={10.5 * frame.tipScale} fill={pal.glowHex} opacity={0.2 + frame.antennaGlow * 0.3} />
           <circle
@@ -238,6 +247,24 @@ export function AnimatedEggRig({ emotion, antenna, mouth, latencyProfile, phase,
         <small className="hint">
           {emotion} · antenna {antenna.mode} · mouth {mouth.shape}
         </small>
+        <button
+          type="button"
+          className="btn small"
+          data-testid="export-egg-svg"
+          onClick={() => {
+            if (!svgRef.current) return;
+            const xml = new XMLSerializer().serializeToString(svgRef.current);
+            const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `julia-egg-${theme}-${emotion}.svg`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}
+        >
+          Export Egg SVG
+        </button>
       </div>
     </div>
   );

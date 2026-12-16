@@ -5,3 +5,4 @@ export * from "./synthesizer";
 export * from "./eggRig";
 export * from "./responder";
 export * from "./tokenWorker";
+export * from "./vadBargeIn";

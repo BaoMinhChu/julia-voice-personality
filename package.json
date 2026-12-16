@@ -13,7 +13,9 @@
     "proxy:preflight": "node server/miu-connector-launch.mjs --preflight-only",
     "proxy:launch": "node server/miu-connector-launch.mjs",
     "loop:card": "node auto-continue/cli.mjs --continue-card",
-    "loop:proof": "node auto-continue/cli.mjs --live-proof"
+    "loop:proof": "node auto-continue/cli.mjs --live-proof",
+    "memory:audit": "node memory-framework/cli.mjs --audit",
+    "memory:handoff": "node memory-framework/cli.mjs --handoff"
   },
   "dependencies": {
     "react": "^19.0.0",
