@@ -1,0 +1,55 @@
+{
+  "workflow": "Facebook Astra Game-Asset Pipeline -> Zero-Spend Mirror (Anime Julia)",
+  "spend_usd": 0.0,
+  "external_signups": 0,
+  "adopted": false,
+  "stages": [
+    {
+      "stage": "1. Sketch / Concept Photo -> ChatGPT Image",
+      "facebook_tool": "Sketch + ChatGPT",
+      "zero_spend_mirror": "Nano Banana (image-generator)",
+      "status": "DONE_LIVE",
+      "outputs": [
+        "astra-workflow-concept-sheet.png",
+        "astra-workflow-kling-keyframe.png"
+      ]
+    },
+    {
+      "stage": "2. Art Direction & Pose Spec",
+      "facebook_tool": "ChatGPT",
+      "zero_spend_mirror": "Hermes Codex gpt-6.3-astra (included $0)",
+      "status": "DONE_LIVE",
+      "outputs": [
+        "vork-rig/astra-6.3-spec.json"
+      ]
+    },
+    {
+      "stage": "3. AI Motion / Keyframe Video",
+      "facebook_tool": "Higgsfield MCP / Kling",
+      "zero_spend_mirror": "Vork v0.9.1 GPU h264_nvenc MP4 (Higgsfield/Kling SKIPPED: paid signup)",
+      "status": "MIRRORED_ZERO_SPEND",
+      "outputs": [
+        "astra-anime-motion.mp4",
+        "neon-anime-motion.mp4"
+      ]
+    },
+    {
+      "stage": "4. Image-to-3D Mesh",
+      "facebook_tool": "Meshy",
+      "zero_spend_mirror": "VRoid 108-bone + 56-blendshape glTF/VRM anime asset (Meshy SKIPPED: paid signup)",
+      "status": "MIRRORED_ZERO_SPEND",
+      "outputs": [
+        "julia-anime-astra.glb (local 15MB, VRoid commercial-allowed)"
+      ]
+    },
+    {
+      "stage": "5. 3D Rigging / Shading / Game Asset Turntable",
+      "facebook_tool": "Blender MCP",
+      "zero_spend_mirror": "Vork v0.9.1 Rust+Slang GPU (Blender NOT installed; Vork faster per Sir order)",
+      "status": "DONE_LIVE",
+      "outputs": [
+        "astra-workflow-turntable.mp4"
+      ]
+    }
+  ]
+}

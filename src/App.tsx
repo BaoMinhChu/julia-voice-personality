@@ -799,6 +799,94 @@ export default function App() {
           ))}
         </div>
       </section>
+      <section className="card vork-showcase" aria-labelledby="astra-workflow-title" data-testid="astra-workflow-mirror">
+        <div className="vork-head">
+          <div>
+            <h2 id="astra-workflow-title">Facebook Astra Game-Asset Workflow Mirror ($0 · Zero External Signups)</h2>
+            <p className="meta">
+              1:1 mirror of the Facebook Astra pipeline (<code>Sketch/Photo → ChatGPT → Higgsfield MCP → Kling → Meshy → Blender MCP → Game Assets</code>) built for Anime Julia at <b>$0 spend</b> with zero paid signups. Paid/external tools skipped cleanly pending Sir approval.
+            </p>
+          </div>
+          <span className="pill">vork-rig/astra-workflow-pipeline.json</span>
+        </div>
+
+        <div className="vork-workflow-grid">
+          <div className="vork-side">
+            <div className="vork-side-head">
+              <span className="pill">Stage 3–5 Live Output · Vork GPU Turntable</span>
+              <h3>360° Full-Body Anime Game-Asset Turntable</h3>
+              <p className="meta">72-frame seamless 360° pedestal spin with breathing, blinking, and hair physics sway (`h264_nvenc` MP4 · 19.2s GPU · 2.08 MB).</p>
+            </div>
+            <div className="vork-video-wrap">
+              <video
+                className="vork-video"
+                src="./vork-renders/astra-workflow-turntable.mp4"
+                poster="./vork-renders/astra-workflow-pedestal.png"
+                autoPlay
+                loop
+                muted
+                playsInline
+                controls
+                data-testid="vork-video-turntable"
+              />
+            </div>
+          </div>
+
+          <div className="vork-side">
+            <div className="vork-side-head">
+              <span className="pill">Stage-by-Stage Audit · Zero Spend</span>
+              <h3>Facebook Astra Stack vs $0 Local/Cloud Mirror</h3>
+            </div>
+            <table className="workflow-table">
+              <thead>
+                <tr>
+                  <th>FB Astra Stage</th>
+                  <th>$0 Mirror Built Live</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1. Sketch / Concept</td>
+                  <td>Vork GPU 4-View Orthographic Sheet (Nano Banana 503 capacity)</td>
+                  <td><b>LIVE $0</b></td>
+                </tr>
+                <tr>
+                  <td>2. ChatGPT Direction</td>
+                  <td>Hermes Codex <code>gpt-6.3-astra</code> (<code>included $0</code>)</td>
+                  <td><b>LIVE $0</b></td>
+                </tr>
+                <tr>
+                  <td>3. Higgsfield MCP / Kling</td>
+                  <td>Vork GPU <code>h264_nvenc</code> Motion MP4s (no signup)</td>
+                  <td><b>MIRRORED $0</b></td>
+                </tr>
+                <tr>
+                  <td>4. Meshy (Image→3D)</td>
+                  <td>VRoid 108-bone + 56-morph glTF game rig (no signup)</td>
+                  <td><b>MIRRORED $0</b></td>
+                </tr>
+                <tr>
+                  <td>5. Blender MCP → Assets</td>
+                  <td>Vork v0.9.1 Rust+Slang GPU Turntable + Stills (no Blender)</td>
+                  <td><b>LIVE $0</b></td>
+                </tr>
+              </tbody>
+            </table>
+            <figure className="vork-sheet-card" data-testid="vork-turnaround-sheet">
+              <img
+                src="./vork-renders/astra-workflow-turnaround-sheet.png"
+                alt="Anime Julia 4-View Game-Asset Turnaround Sheet (Front, 3/4, Side, Back)"
+                width={1920}
+                height={600}
+                loading="lazy"
+              />
+              <figcaption>4-View Game-Asset Turnaround Sheet (Front · 3/4 · Side · Back · Vork GPU)</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
       <section className="card tester">
         <div className="col">
           <h2>Live Voice &amp; Personality Tester</h2>

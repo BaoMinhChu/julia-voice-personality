@@ -117,3 +117,12 @@ td:first-child { font-weight:600; min-width:180px; }
 .vork-still { margin: 0; background: #070d1a; border-radius: 10px; overflow: hidden; border: 1px solid rgba(148, 169, 199, 0.18); text-align: center; }
 .vork-still img { width: 100%; height: auto; display: block; aspect-ratio: 4 / 5; object-fit: cover; }
 .vork-still figcaption { font-size: 0.76rem; color: #b9c9e0; padding: 5px 4px; }
+.vork-workflow-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 860px) { .vork-workflow-grid { grid-template-columns: 1fr; } }
+.workflow-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.workflow-table th, .workflow-table td { border-bottom: 1px solid rgba(148, 169, 199, 0.18); padding: 7px 6px; text-align: left; vertical-align: top; }
+.workflow-table th { color: #f5ede0; font-weight: 600; }
+.workflow-table td { color: #b9c9e0; }
+.vork-sheet-card { margin: 8px 0 0; background: #070d1a; border: 1px solid rgba(148, 169, 199, 0.22); border-radius: 12px; overflow: hidden; }
+.vork-sheet-card img { width: 100%; height: auto; display: block; }
+.vork-sheet-card figcaption { padding: 7px 10px; font-size: 0.78rem; color: #b9c9e0; text-align: center; }
