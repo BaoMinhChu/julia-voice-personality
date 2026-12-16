@@ -3,6 +3,7 @@ import {
   PERSON_GESTURE_IDS,
   PERSON_GESTURE_META,
   computeAstraPersonFrame,
+  nextToolbarIndex,
   type ArmSkeletonPose,
   type EggRigPhase,
   type EmotionId,
@@ -15,6 +16,7 @@ export interface AstraPersonRigProps {
   phase: EggRigPhase;
   voiceLevel: number;
   engine?: EggEngine;
+  motionPaused?: boolean;
 }
 
 const PHASE_LABEL: Record<EggRigPhase, string> = {
@@ -113,8 +115,10 @@ function ArmSvg({
   );
 }
 
-export function AstraPersonRig({ emotion, phase, voiceLevel, engine = "none" }: AstraPersonRigProps) {
-  const reduced = usePrefersReducedMotion();
+export function AstraPersonRig({ emotion, phase, voiceLevel, engine = "none", motionPaused = false }: AstraPersonRigProps) {
+  const osReduced = usePrefersReducedMotion();
+  const reduced = osReduced || motionPaused;
+  const gestureBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const propsRef = useRef({ emotion, phase, voiceLevel });
   propsRef.current = { emotion, phase, voiceLevel };
@@ -392,6 +396,7 @@ export function AstraPersonRig({ emotion, phase, voiceLevel, engine = "none" }: 
           <span className={`pill phase phase-${phase}`} data-testid="egg-phase">{PHASE_LABEL[phase]}</span>
           <span className={`pill engine engine-${engine}`} data-testid="egg-engine">{ENGINE_LABEL[engine]}</span>
           <span className="pill" data-testid="person-posture">{frame.activePosture}</span>
+          <span className="pill" data-testid="rig-motion-badge">{reduced ? "Motion Paused" : "Motion Live"}</span>
         </div>
         <div className="voice-meter" role="meter" aria-label="Voice level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           <i style={{ width: `${pct}%`, background: pal.slateAccent }} />
@@ -400,15 +405,25 @@ export function AstraPersonRig({ emotion, phase, voiceLevel, engine = "none" }: 
           Julia Astra · {emotion} · voice {pct}% · 10-finger skeleton + hair physics
         </small>
 
-        <div className="chips astra-cmds" role="group" aria-label="Professional and Casual Gestures" data-testid="person-gestures">
-          {PERSON_GESTURE_IDS.map((gid) => (
+        <div className="chips astra-cmds" role="toolbar" aria-label="Julia person rig gestures" data-testid="person-gestures">
+          {PERSON_GESTURE_IDS.map((gid, gIdx) => (
             <button
               key={gid}
+              ref={(el) => { gestureBtnRefs.current[gIdx] = el; }}
               type="button"
               className={`chip ${lastGesture === gid ? "on" : ""}`}
+              aria-pressed={lastGesture === gid}
+              aria-label={`${PERSON_GESTURE_META[gid].label} (${PERSON_GESTURE_META[gid].category} gesture)`}
               data-testid={`person-gesture-${gid}`}
               title={`${PERSON_GESTURE_META[gid].category} gesture`}
               onClick={() => triggerGesture(gid)}
+              onKeyDown={(e) => {
+                const next = nextToolbarIndex(gIdx, e.key, PERSON_GESTURE_IDS.length);
+                if (next !== null) {
+                  e.preventDefault();
+                  gestureBtnRefs.current[next]?.focus();
+                }
+              }}
             >
               {PERSON_GESTURE_META[gid].label}
             </button>

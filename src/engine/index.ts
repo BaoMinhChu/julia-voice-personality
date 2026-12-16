@@ -9,3 +9,4 @@ export * from "./vadBargeIn";
 export * from "./astraRig";
 export * from "./astraPersonRig";
 export * from "./inputReset";
+export * from "./motionA11y";

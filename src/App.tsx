@@ -19,6 +19,7 @@ import {
   resolveInitialProxyUrl,
   resolveInitialWorkerUrl,
   nextInputResetKey,
+  resolveMotionState,
   respondAsJulia,
   type AntennaSignal,
   type EggRigPhase,
@@ -272,6 +273,34 @@ export default function App() {
   // ---- Live Demo & Personality Test ----
   const [demoText, setDemoText] = useState("");
   const [inputResetKey, setInputResetKey] = useState(0);
+  const [osReducedMotion, setOsReducedMotion] = useState(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const [userMotionOverride, setUserMotionOverride] = useState<boolean | null>(null);
+  const motion = useMemo(
+    () => resolveMotionState({ osReducedMotion, userPausedOverride: userMotionOverride }),
+    [osReducedMotion, userMotionOverride],
+  );
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setOsReducedMotion(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    Object.values(videoRefs.current).forEach((v) => {
+      if (!v) return;
+      if (motion.shouldAutoPlayVideo) {
+        void v.play?.().catch(() => undefined);
+      } else {
+        v.pause?.();
+      }
+    });
+  }, [motion.shouldAutoPlayVideo]);
   const [demoEmotion, setDemoEmotion] = useState<EmotionId>("composed");
   const [demoPhase, setDemoPhase] = useState<EggRigPhase>("idle");
   const [demoPhaseMs, setDemoPhaseMs] = useState<number | undefined>(undefined);
@@ -585,6 +614,7 @@ export default function App() {
 
   return (
     <main className="wrap">
+      <a className="skip-link" href="#demo-title">Skip to Live Demo &amp; Controls</a>
       <header>
         <h1>Julia <span>Voice &amp; Personality</span></h1>
         <p>Poised, warm, sharp. Zero spend, cloud-first, never a generic assistant.</p>
@@ -729,6 +759,7 @@ export default function App() {
             phase={demoPhase}
             voiceLevel={eggVoiceLevel}
             engine={demoEngine}
+            motionPaused={motion.isReducedOrPaused}
           />
         </div>
       </section>
@@ -741,7 +772,18 @@ export default function App() {
               Real 108-bone + 56-blendshape 3D anime character rig rendered live on GPU by <b>Vork v0.9.1</b> (Rust + Slang · zero Blender) · full breathing, blinking, lip-sync, eye gaze, hair sway, presenting &amp; waving motion loops (`h264_nvenc` MP4 + `768x960` stills).
             </p>
           </div>
-          <span className="pill">gpt-6.3-astra vs Neon · Vork GPU</span>
+          <div className="motion-a11y-bar" role="region" aria-label="Motion and accessibility controls">
+            <button
+              type="button"
+              className={`btn small ${motion.isReducedOrPaused ? "primary" : ""}`}
+              data-testid="toggle-motion-btn"
+              aria-pressed={motion.isReducedOrPaused}
+              onClick={() => setUserMotionOverride(!motion.isReducedOrPaused)}
+            >
+              {motion.buttonLabel}
+            </button>
+            <span className="pill" role="status" aria-live="polite" data-testid="motion-a11y-status">{motion.statusText}</span>
+          </div>
         </div>
         <div className="vork-compare-grid">
           {[
@@ -780,14 +822,17 @@ export default function App() {
               </div>
               <div className="vork-video-wrap">
                 <video
+                  ref={(el) => { videoRefs.current[side.key] = el; }}
                   className="vork-video"
                   src={side.video}
                   poster={side.poster}
-                  autoPlay
+                  autoPlay={motion.shouldAutoPlayVideo}
                   loop
                   muted
                   playsInline
                   controls
+                  tabIndex={0}
+                  aria-label={`${side.title} 3D anime Julia motion loop (idle, presenting, and waving)`}
                   data-testid={`vork-video-${side.key}`}
                 />
               </div>
@@ -823,14 +868,17 @@ export default function App() {
             </div>
             <div className="vork-video-wrap">
               <video
+                ref={(el) => { videoRefs.current.turntable = el; }}
                 className="vork-video"
                 src="./vork-renders/astra-workflow-turntable.mp4"
                 poster="./vork-renders/astra-workflow-pedestal.png"
-                autoPlay
+                autoPlay={motion.shouldAutoPlayVideo}
                 loop
                 muted
                 playsInline
                 controls
+                tabIndex={0}
+                aria-label="Anime Julia 360-degree full-body game-asset turntable loop"
                 data-testid="vork-video-turntable"
               />
             </div>
