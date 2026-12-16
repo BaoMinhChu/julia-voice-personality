@@ -91,3 +91,9 @@ td:first-child { font-weight:600; min-width:180px; }
 .pill.engine-gemini { border-color:#8fd694; color:#8fd694; } .pill.engine-fail-safe { border-color:#f0b24a; color:#f0b24a; }
 .voice-meter { width:100%; height:8px; background:#120f0d; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
 .voice-meter i { display:block; height:100%; border-radius:6px; }
+
+/* Julia Astra Visual Rig — Deep Navy / Charcoal / Soft White Matte Glass */
+.rig-switch { justify-content: center; margin-bottom: 0.5rem; }
+.astra-rig { display: flex; flex-direction: column; align-items: center; gap: 0.55rem; width: 100%; }
+.astra-svg { border: 1px solid rgba(238, 242, 247, 0.14); border-radius: 18px; box-shadow: 0 18px 40px rgba(5, 8, 17, 0.55), inset 0 1px 0 rgba(238, 242, 247, 0.12); }
+.astra-cmds { justify-content: center; gap: 0.35rem; margin-top: 0.25rem; }

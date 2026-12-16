@@ -6,3 +6,4 @@ export * from "./eggRig";
 export * from "./responder";
 export * from "./tokenWorker";
 export * from "./vadBargeIn";
+export * from "./astraRig";

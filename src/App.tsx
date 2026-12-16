@@ -35,6 +35,7 @@ import {
   type VoiceLatencyMetrics,
 } from "./engine";
 import { AnimatedEggRig, type EggEngine } from "./components/AnimatedEggRig";
+import { AstraVisualRig } from "./components/AstraVisualRig";
 
 /** Minimal shape of the browser SpeechRecognition API (not in lib.dom). */
 interface SpeechRecLike {
@@ -288,6 +289,7 @@ export default function App() {
   const micCleanup = useRef<(() => void) | null>(null);
   const recRef = useRef<SpeechRecLike | null>(null);
   const micSupported = useMemo(() => getRecognitionCtor() !== null, []);
+  const [rigStyle, setRigStyle] = useState<"astra" | "classic">("astra");
   const [eggTheme, setEggTheme] = useState<EggThemeId>("rose-noir");
   const [inputBloom, setInputBloom] = useState(0);
   const [vadEnabled, setVadEnabled] = useState(false);
@@ -747,18 +749,48 @@ export default function App() {
           </div>
         </div>
         <div className="hero-right">
-          <AnimatedEggRig
-            emotion={demoEmotion}
-            antenna={EMOTIONS[demoEmotion].antennaSignal}
-            mouth={EMOTIONS[demoEmotion].mouthSignal}
-            latencyProfile={latencyProfile}
-            phase={demoPhase}
-            voiceLevel={eggVoiceLevel}
-            phaseDurationMs={demoPhaseMs}
-            engine={demoEngine}
-            theme={eggTheme}
-            inputBloom={inputBloom}
-          />
+          <div className="chips rig-switch" role="group" aria-label="Visual Rig Prototype" data-testid="rig-switcher">
+            <button
+              type="button"
+              className={`chip ${rigStyle === "astra" ? "on" : ""}`}
+              data-testid="rig-tab-astra"
+              aria-pressed={rigStyle === "astra"}
+              onClick={() => setRigStyle("astra")}
+            >
+              Astra (Premium Tech)
+            </button>
+            <button
+              type="button"
+              className={`chip ${rigStyle === "classic" ? "on" : ""}`}
+              data-testid="rig-tab-classic"
+              aria-pressed={rigStyle === "classic"}
+              onClick={() => setRigStyle("classic")}
+            >
+              Classic Egg
+            </button>
+          </div>
+          {rigStyle === "astra" ? (
+            <AstraVisualRig
+              emotion={demoEmotion}
+              phase={demoPhase}
+              voiceLevel={eggVoiceLevel}
+              engine={demoEngine}
+              inputBloom={inputBloom}
+            />
+          ) : (
+            <AnimatedEggRig
+              emotion={demoEmotion}
+              antenna={EMOTIONS[demoEmotion].antennaSignal}
+              mouth={EMOTIONS[demoEmotion].mouthSignal}
+              latencyProfile={latencyProfile}
+              phase={demoPhase}
+              voiceLevel={eggVoiceLevel}
+              phaseDurationMs={demoPhaseMs}
+              engine={demoEngine}
+              theme={eggTheme}
+              inputBloom={inputBloom}
+            />
+          )}
         </div>
       </section>
 
