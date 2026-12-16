@@ -31,7 +31,7 @@ import {
   type VoiceLatencyMetrics,
 } from "./engine";
 import type { EggEngine } from "./components/AnimatedEggRig";
-import { AstraPersonRig } from "./components/AstraPersonRig";
+import { AnimeJuliaRig } from "./components/AnimeJuliaRig";
 
 /** Minimal shape of the browser SpeechRecognition API (not in lib.dom). */
 interface SpeechRecLike {
@@ -589,7 +589,7 @@ export default function App() {
           {JULIA_PERSONA.blend.secretaryJuliaPct}% Secretary Julia Â· {JULIA_PERSONA.blend.rosePct}% Rose Â· Single Cohesive Voice (Modes Later)
         </p>
         <p className="persona-badge boundary-badge" title={JULIA_PERSONA.roseBoundaries.summary}>
-          {JULIA_PERSONA.roseBoundaries.rating} Rose Boundary Â· Playful &amp; Controlled Sass Â· Zero Innuendo Â· Astra Person Figure · Elite Executive Assistant (Navy / Slate / Cream)
+          {JULIA_PERSONA.roseBoundaries.rating} Rose Boundary Â· Playful &amp; Controlled Sass Â· Zero Innuendo Â· Live 3D Anime Julia Body · Wired to Gemini Live Voice Lip-Sync + 108-Bone Spring-Hair Motion
         </p>
       </header>
 
@@ -715,12 +715,12 @@ export default function App() {
                 )}
               </>
             ) : (
-              <p className="meta">Type a line or tap a Personality Test scenario. Julia answers in her own voice with live facial, skeletal, finger, and hair animation.</p>
+              <p className="meta">Type a line or tap a Personality Test scenario. Julia's live 3D anime body answers in her own voice with real-time vowel lip-sync, eye blink/gaze, spring hair, and executive gestures.</p>
             )}
           </div>
         </div>
         <div className="hero-right">
-          <AstraPersonRig
+          <AnimeJuliaRig
             emotion={demoEmotion}
             phase={demoPhase}
             voiceLevel={eggVoiceLevel}
